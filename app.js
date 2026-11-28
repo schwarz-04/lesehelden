@@ -142,11 +142,11 @@ const TTS = {
   },
   voice() {
     const p = P(), vs = this.voices; if (!vs.length) return null;
-    return vs.find(v => p && v.voiceURI === p.set.voice) || vs.find(v => /Anna|Petra|Helena|Katja|Marlene|Vicki|Google Deutsch/i.test(v.name)) || vs.find(v => /de-DE/i.test(v.lang)) || vs[0];
+    return vs.find(v => p && v.voiceURI === p.set.voice) || vs.find(v => /Premium|Enhanced|Erweitert/i.test(v.name) && /^de-DE/i.test(v.lang)) || vs.find(v => /Anna|Petra|Helena|Katja|Marlene|Vicki|Google Deutsch/i.test(v.name)) || vs.find(v => /de-DE/i.test(v.lang)) || vs[0];
   },
   stop() { this.token++; this.speaking = false; clearTimeout(this.timer); try { speechSynthesis.cancel(); } catch (e) { } },
   // Spricht einen Text. onword(k) meldet das gerade gesprochene Wort (Index in text.split(/\s+/)).
-  say(text, { rate, onword, onend } = {}) {
+  say(text, { rate, onword, onend, quiet } = {}) {
     this.stop();
     const my = this.token;
     if (!this.ok()) { if (onend) setTimeout(onend, 400); return; }
@@ -165,7 +165,7 @@ const TTS = {
       };
     }
     let started = false;
-    const guard = setTimeout(() => { if (!started && my === this.token) { try { speechSynthesis.cancel(); } catch (e) { } end(); if (!TTS.warned) { TTS.warned = true; toast('Vorlesen klappt auf diesem Gerät gerade nicht. Prüfe die Lautstärke oder die Sprachausgabe.'); } } }, 3000);
+    const guard = setTimeout(() => { if (!started && my === this.token) { try { speechSynthesis.cancel(); } catch (e) { } end(); if (!quiet && !TTS.warned) { TTS.warned = true; toast('Vorlesen klappt auf diesem Gerät gerade nicht. Prüfe die Lautstärke oder die Sprachausgabe.'); } } }, 3000);
     u.onstart = () => {
       started = true; clearTimeout(guard);
       if (!onword || my !== this.token) return;
@@ -183,7 +183,8 @@ const TTS = {
     let ended = false;
     const end = () => { if (ended) return; ended = true; clearTimeout(guard); clearTimeout(this.timer); if (my !== this.token) return; this.speaking = false; if (onend) onend(); };
     u.onend = end; u.onerror = end;
-    this.speaking = true;
+    this.speaking = true; this.u = u; // iOS: Referenz halten, sonst feuert onend manchmal nicht
+    try { speechSynthesis.resume(); } catch (e) { }
     speechSynthesis.speak(u);
   }
 };
@@ -240,6 +241,7 @@ function view(name, arg) {
   if (cleanup) { try { cleanup(); } catch (e) { } cleanup = null; }
   TTS.stop(); closePop();
   CUR = name; ARG = arg;
+  const dk = $('#dock'); dk.hidden = true; dk.innerHTML = '';
   const tab = TABS.find(t => t[0] === name);
   const tb = $('#tabbar'); tb.hidden = !tab;
   if (tab) tb.innerHTML = TABS.map(t => `<button class="tab${t[0] === name ? ' on' : ''}" data-act="tab" data-v="${t[0]}"><span class="ti">${t[1]}</span>${t[2]}</button>`).join('');
@@ -310,7 +312,8 @@ const ACT = {
   popsyl: () => { const d = $('#pop'); if (d) speakSyllables(d.dataset.core); },
   say: el => TTS.say(el.dataset.say, { rate: P().set.rate }),
   settings: () => readSettings(),
-  game: el => view('game', el.dataset.id)
+  game: el => view('game', el.dataset.id),
+  hideinstall: () => { DB.hideInstall = true; save(); rerender(); }
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
@@ -345,7 +348,7 @@ function pauseBreak() {
     <div class="ring" style="margin:0 auto 14px"><div id="pring">${ring(0, 30)}</div><div class="lbl" id="pleft">30</div></div>
     <button class="btn go block" id="pdone" disabled>Fertig! +2 🪙</button>
     <button class="btn ghost block" id="pskip" style="margin-top:6px">Überspringen</button></div>`, { mid: true });
-  TTS.say('Zeit für eine kleine Pause! ' + idea);
+  TTS.say('Zeit für eine kleine Pause! ' + idea, { quiet: true });
   const iv = setInterval(() => {
     left--; const pl = $('#pleft'); if (!pl) { clearInterval(iv); return; }
     pl.textContent = Math.max(0, left); $('#pring').innerHTML = ring(30 - left, 30);
@@ -358,7 +361,7 @@ function levelUp(lvl) {
   const li = levelInfo(P().stars);
   confetti(90); SFX.play('level');
   sheet(`<div class="result-e">🎉</div><h2 style="margin:6px 0">Level ${lvl}!</h2><p class="qbox">Du bist jetzt <b>${esc(li.title)}</b>.</p><button class="btn primary block" onclick="closeSheet()">Juhu!</button>`, { mid: true });
-  TTS.say(`Level ${lvl}! Du bist jetzt ${li.title}.`);
+  TTS.say(`Level ${lvl}! Du bist jetzt ${li.title}.`, { quiet: true });
 }
 
 // ---------- Ansichten ----------
@@ -394,7 +397,7 @@ VIEWS.onboard = (m) => {
       const p = newProfile(st.name.trim(), st.avatar, { font: st.font, size: st.size });
       DB.profiles[p.id] = p; DB.current = p.id; save(); applySettings();
       view('home'); confetti(50); SFX.play('win');
-      TTS.say(`Hallo ${p.name}! Schön, dass du da bist. Du bekommst 30 Münzen als Startgeschenk.`);
+      TTS.say(`Hallo ${p.name}! Schön, dass du da bist. Du bekommst 30 Münzen als Startgeschenk.`, { quiet: true });
       toast('🎁 Startgeschenk: 30 🪙');
     };
   };
@@ -420,8 +423,9 @@ VIEWS.home = (m) => {
     <div class="hello">${avatarHTML(p)}<div style="flex:1;min-width:0"><h1>Hallo, ${esc(p.name)}!</h1><div class="muted small">Level ${li.lvl} · ${esc(li.title)}</div><div class="lvlbar"><i style="width:${li.cur / li.need * 100}%"></i></div></div></div>
     <div class="stats" style="margin-bottom:14px"><span class="pill">⭐ ${p.stars}</span><span class="pill">🪙 ${p.coins}</span><span class="pill">🔥 ${plural(sn, 'Tag', 'Tage')}</span></div>
     <div class="card goal"><div class="ring">${ring(d.sec, p.cfg.goal * 60)}<div class="lbl"><div>${Math.min(mins, 99)}<small>von ${p.cfg.goal} Min.</small></div></div></div>
-      <div style="flex:1"><h3>${d.goal ? 'Tagesziel geschafft! 🎉' : 'Dein Tagesziel'}</h3><p class="muted small" style="margin:4px 0 8px">${d.goal ? 'Super gemacht! Jede Minute extra macht dich noch stärker.' : `Noch ${Math.max(1, p.cfg.goal - mins)} Min. lesen oder spielen.`}</p>
-      <div class="row" style="gap:6px">${week.map(w => `<div style="text-align:center;font-size:11px;color:var(--muted)"><div style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:14px;background:${w.ok ? 'var(--flame)' : 'var(--surface2)'};${w.t ? 'outline:2px solid var(--primary);outline-offset:1px' : ''}">${w.ok ? '🔥' : ''}</div>${w.l}</div>`).join('')}</div></div></div>
+      <div style="flex:1;min-width:0"><h3>${d.goal ? 'Tagesziel geschafft! 🎉' : 'Dein Tagesziel'}</h3><p class="muted small" style="margin:4px 0 8px">${d.goal ? 'Super gemacht! Jede Minute extra macht dich noch stärker.' : `Noch ${Math.max(1, p.cfg.goal - mins)} Min. lesen oder spielen.`}</p>
+      <div class="week">${week.map(w => `<div><div class="wd" style="background:${w.ok ? 'var(--flame)' : 'var(--surface2)'};${w.t ? 'outline:2px solid var(--primary);outline-offset:1px' : ''}">${w.ok ? '🔥' : ''}</div>${w.l}</div>`).join('')}</div></div></div>
+    ${installHint()}
     <h2>${nt.again ? 'Nochmal lesen & schneller werden' : 'Weiterlesen'}</h2>
     <button class="hero" style="width:100%;text-align:left" data-act="text" data-id="${nt.t.id}"><span class="e">${nt.t.emoji}</span><div><h3>${esc(nt.t.title)}</h3><p>${plural(nt.t.pages.length, 'kurze Seite', 'kurze Seiten')} · ca. ${Math.max(2, Math.round(wordCount(nt.t) / 40))} Min.</p></div><span style="margin-left:auto;font-size:30px">▶</span></button>
     <h2>Abenteuerkarte: ${esc(SERIES.title)}</h2>
@@ -431,6 +435,12 @@ VIEWS.home = (m) => {
       <button class="card gcard" data-act="tab" data-v="collection"><span class="e ${p.egg && p.egg.sec >= p.egg.need ? 'egg wobble' : ''}">${p.egg ? '🥚' : '🛒'}</span><h3>${p.egg ? (p.egg.sec >= p.egg.need ? 'Dein Ei schlüpft!' : 'Dein Ei') : 'Lesewesen sammeln'}</h3><p>${p.egg ? (p.egg.sec >= p.egg.need ? 'Tippe hier, um es zu öffnen.' : `Noch ${Math.ceil((p.egg.need - p.egg.sec) / 60)} Min. lesen, dann schlüpft es.`) : `${p.creatures.length} von ${CREATURES.length} gesammelt. Hol dir ein Ei!`}</p></button>
     </div></div>`;
 };
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const STANDALONE = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+function installHint() {
+  if (!IS_IOS || STANDALONE || DB.hideInstall) return '';
+  return `<div class="card row" style="margin-top:14px;gap:12px;align-items:flex-start"><span style="font-size:30px">📲</span><div style="flex:1"><h3>Als App aufs iPhone</h3><p class="muted small" style="margin:4px 0 0">Tippe unten in Safari auf <b>Teilen</b> <span aria-hidden="true">⬆️</span> und dann auf <b>Zum Home-Bildschirm</b>. Dann startet Lesehelden wie eine echte App, im Vollbild und auch ohne Internet.</p></div><button class="iconbtn" style="width:36px;height:36px;font-size:16px;box-shadow:none;background:var(--surface2)" data-act="hideinstall" aria-label="Hinweis ausblenden">✕</button></div>`;
+}
 function mapSVG(p, ser) {
   const W = 680, H = 170, pts = ser.map((t, i) => [50 + i * (W - 100) / (ser.length - 1), i % 2 ? 50 : 120]);
   const path = pts.map((q, i) => (i ? 'L' : 'M') + q[0] + ' ' + q[1]).join(' ');
@@ -495,7 +505,9 @@ VIEWS.reader = (m) => {
   m.innerHTML = `<div class="wrap">
     <div class="reader-top"><button class="iconbtn" id="close" aria-label="Schließen">✕</button><div class="progress"><i style="width:${(R.page + 1) / t.pages.length * 100}%"></i></div><span class="pill">${R.page + 1}/${t.pages.length}</span><button class="iconbtn" data-act="settings" aria-label="Leseeinstellungen">Aa</button></div>
     <div class="page ${sylClass()}${p.set.focus ? ' focus' : ''}${p.set.bg === 'dark' ? ' dark' : ''}" id="page" lang="de">${wordsHTML(tok)}</div>
-    <div class="echo-hint" id="hint"></div>
+  </div>`;
+  const dock = $('#dock'); dock.hidden = false;
+  dock.innerHTML = `<div class="wrap"><div class="echo-hint" id="hint"></div>
     <div class="toolbar">
       <button class="tool" id="tRead"><span class="ti">🔊</span>Vorlesen</button>
       <button class="tool" id="tEcho"><span class="ti">🦜</span>Nachlesen</button>
@@ -525,18 +537,18 @@ VIEWS.reader = (m) => {
   }, { passive: true });
 
   $('#close', m).onclick = () => { stopModes(); sheet(`<h2 style="margin-top:0">Lesen beenden?</h2><p class="muted">Dein Fortschritt bei diesem Text geht verloren. Gesammelte Lesezeit bleibt dir.</p><div class="nav"><button class="btn" onclick="closeSheet()">Weiterlesen</button><button class="btn orange" id="quit">Beenden</button></div>`, { mid: true }); $('#quit').onclick = () => { closeSheet(); R = null; view('library'); }; };
-  $('#prev', m).onclick = () => { stopModes(); R.page--; R.sent = 0; R.pageStart = Date.now(); rerender(); };
-  $('#next', m).onclick = () => {
+  $('#prev').onclick = () => { stopModes(); R.page--; R.sent = 0; R.pageStart = Date.now(); rerender(); };
+  $('#next').onclick = () => {
     stopModes(); countPage();
     if (last) { finishReading(); return; }
     R.page++; R.sent = 0; R.pageStart = Date.now(); SFX.play('tap'); rerender();
   };
-  $('#tRead', m).onclick = () => { if (R.mode === 'read') { stopModes(); return; } stopModes(); readAloud(); };
-  $('#tEcho', m).onclick = () => { if (R.mode === 'echo') { stopModes(); return; } stopModes(); echo(0); };
-  $('#tPace', m).onclick = () => { if (R.mode === 'pace') { stopModes(); return; } stopModes(); pacer(); };
-  $('#tFocus', m).onclick = () => { p.set.focus = !p.set.focus; save(); stopModes(); rerender(); };
-  $('#tSyl', m).onclick = () => { p.set.syl = { color: 'arc', arc: 'off', off: 'color' }[p.set.syl]; save(); stopModes(); rerender(); };
-  if (micOK) $('#tMic', m).onclick = () => { if (R.mode === 'mic') { stopModes(); return; } stopModes(); micStart(); };
+  $('#tRead').onclick = () => { if (R.mode === 'read') { stopModes(); return; } stopModes(); readAloud(); };
+  $('#tEcho').onclick = () => { if (R.mode === 'echo') { stopModes(); return; } stopModes(); echo(0); };
+  $('#tPace').onclick = () => { if (R.mode === 'pace') { stopModes(); return; } stopModes(); pacer(); };
+  $('#tFocus').onclick = () => { p.set.focus = !p.set.focus; save(); stopModes(); rerender(); };
+  $('#tSyl').onclick = () => { p.set.syl = { color: 'arc', arc: 'off', off: 'color' }[p.set.syl]; save(); stopModes(); rerender(); };
+  if (micOK) $('#tMic').onclick = () => { if (R.mode === 'mic') { stopModes(); return; } stopModes(); micStart(); };
   showFocusNav();
   const key = e => { if (e.target.closest('input,textarea,select')) return; if (e.key === 'ArrowRight') $('#next').click(); if (e.key === 'ArrowLeft' && R.page > 0) $('#prev').click(); };
   addEventListener('keydown', key);
@@ -724,7 +736,7 @@ VIEWS.result = (m) => {
       ${prevBest && wpm > prevBest ? '<p style="margin:6px 0 0;font-weight:600;color:var(--primary)">🏅 Neuer Rekord!</p>' : ''}</div>` : ''}
     <div class="stack" style="margin-top:18px"><button class="btn go big block" id="again">🔁 Nochmal lesen und schneller werden</button><button class="btn primary block" id="nextT">📖 Nächster Text</button><button class="btn block" data-act="tab" data-v="home">🏠 Zur Startseite</button></div></div>`;
   confetti(perfect ? 90 : 50); SFX.play('win');
-  TTS.say(msg.replace(/!.*/, '!'));
+  TTS.say(msg.replace(/!.*/, '!'), { quiet: true });
   $('#again', m).onclick = () => startReading(t.id);
   $('#nextT', m).onclick = () => { R = null; view('intro', nextText(p).t.id); };
   save();
@@ -955,7 +967,7 @@ function hatch() {
   else c = pick(CREATURES);
   p.egg = null; save(); confetti(80); SFX.play('level');
   sheet(`<div class="hatch">${c.e}</div><h2 style="margin:4px 0">${esc(c.n)} ist geschlüpft!</h2><p class="muted">${['', 'Ein neues Lesewesen für deine Sammlung.', 'Wow, ein seltenes Lesewesen!', 'Unglaublich, ein sehr seltenes Lesewesen!'][c.r]}</p><button class="btn primary block" id="hok">Super!</button>`, { mid: true });
-  TTS.say(`${c.n} ist geschlüpft!`);
+  TTS.say(`${c.n} ist geschlüpft!`, { quiet: true });
   $('#hok').onclick = () => { closeSheet(); rerender(); checkBadges(); };
 }
 

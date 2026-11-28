@@ -1,6 +1,6 @@
 // Offline-Unterstützung: App-Dateien und Schriften werden zwischengespeichert.
-const C = 'lesehelden-v1';
-const F = ['./', 'index.html', 'style.css?v=1', 'content.js?v=1', 'silben.js?v=1', 'app.js?v=1', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const C = 'lesehelden-v2';
+const F = ['./', 'index.html', 'style.css?v=2', 'content.js?v=2', 'silben.js?v=2', 'app.js?v=2', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(F))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {
