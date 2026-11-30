@@ -1,6 +1,6 @@
 # Lesehelden 📚⭐
 
-Lesetraining als Web-App (PWA) für Kinder der 5. Klasse mit Leseschwäche. Kurze Texte, Silbenhilfe, Vorlesen, Lernspiele und ein Belohnungssystem, das zum Dranbleiben motiviert.
+Lern- und Lesetraining als Web-App (PWA) für Kinder der 5. Klasse (Gymnasium) mit Leseschwäche. Kurze Texte, Silbenhilfe, Vorlesen, Lernspiele, Übungen in Mathe, Englisch und Natur und Technik und ein Belohnungssystem, das zum Dranbleiben motiviert. Optimiert für das iPhone.
 
 **Starten:** `index.html` über GitHub Pages ausliefern und auf dem Tablet oder Handy öffnen. In Safari über „Teilen → Zum Home-Bildschirm“, in Chrome über „App installieren“ wird daraus eine App, die auch offline funktioniert.
 
@@ -16,6 +16,20 @@ Lesetraining als Web-App (PWA) für Kinder der 5. Klasse mit Leseschwäche. Kurz
 - **Mikrofon-Modus „Ich lese“** (optional, von Eltern freizuschalten): Das Kind liest laut, erkannte Wörter werden grün
 - Einstellbar: Schrift (Andika, Lexend, Atkinson Hyperlegible), Größe, Buchstaben-, Wort- und Zeilenabstand, Hintergrundfarbe, Vorlesetempo und Stimme
 
+**Fächer** (Bereich „Lernen“, Fächer-Leiste auch auf der Startseite)
+- 🔢 **Mathe:** Kopfrechnen, Einmaleins und Teilen, große Zahlen lesen (Zahlwörter nach Bausteinen eingefärbt), Runden, negative Zahlen, Größen umrechnen, Textaufgaben (Stufe 1: „Welche Rechnung passt?“), Mathe-Wörter. Eingabe über einen großen Ziffernblock
+- 🇬🇧 **Englisch:** Vokabeln in beide Richtungen (135 Wörter aus Klasse 5), Hören mit Bildern, Buchstabieren mit Kacheln, Grammatik (to be, have got, can, simple present, Fragen) mit deutscher Erklärung, Sätze bauen. Englische Wörter werden mit englischer Stimme vorgelesen
+- 🔬 **Natur und Technik:** Kennzeichen des Lebendigen, Wirbeltiere, Pflanzen, Körper und Gesundheit, Stoffe und Wasser, Strom und Magnetismus, jeweils mit Erklärung
+- Jedes Thema hat drei Stufen, die sich automatisch anpassen (ab 7 von 8 richtig hoch, bei 3 oder weniger zurück)
+- Lesetexte pro Fach mit Fragen, darunter vier englische Texte mit „Words to know“ und Übersetzung beim Antippen
+
+**Begleiter-Feedback und Sprachausgabe** (wie in der Lern-App für die 1. Klasse)
+- Der Lese-Begleiter steht mit Sprechblase über jeder Aufgabe, hüpft bei richtigen Antworten und spricht Lob, Serien-Lob („Drei richtige hintereinander!“) oder einen konkreten Tipp
+- Nach dem zweiten Fehlversuch zeigt er die Lösung mit Erklärung, statt das Kind raten zu lassen
+- Am Ende jeder Runde, jedes Texts und jedes Spiels: „👍 Das hast du gut gemacht“ und „💡 Das kannst du noch besser machen“, die wichtigsten Punkte werden vorgelesen
+- Sprachausgabe liest ganze Sätze nacheinander (stabiler auf dem iPhone), wählt automatisch die beste deutsche und englische Stimme (beide in den Leseeinstellungen wählbar) und spricht Zeichen wie „×“, „km“ oder „−5 °C“ richtig aus
+- Für Eltern abschaltbar: „Lob und Tipps vorlesen“ und „Aufgaben automatisch vorlesen“
+
 **Verstehen und Flüssigkeit**
 - Quizfragen nach jedem Text, Antworten können vorgelesen werden, „Im Text nachsehen“ ist erlaubt
 - Messung des Lesetempos (Wörter pro Minute) auf selbst gelesenen Seiten; wiederholtes Lesen wird extra belohnt, wenn das Kind schneller wird
@@ -30,12 +44,12 @@ Lesetraining als Web-App (PWA) für Kinder der 5. Klasse mit Leseschwäche. Kurz
 **Motivation**
 - Sterne, Level mit Titeln, Münzen, Tagesziel mit Fortschrittsring, Tages-Serie 🔥
 - Überraschungs-Eier, die durch Lesezeit ausgebrütet werden: 24 Lesewesen zum Sammeln
-- Hüte für den Lese-Begleiter im Shop, 15 Abzeichen, „Spiel des Tages“ mit doppelten Münzen
+- Hüte für den Lese-Begleiter im Shop, 19 Abzeichen (auch für Mathe, Englisch und Natur und Technik), „Spiel des Tages“ mit doppelten Münzen
 - Bewegungspausen nach einstellbarer Zeit
 
 **Für Eltern und Lehrkräfte** (geschützt durch eine Rechenaufgabe)
-- Trainingszeit der letzten 14 Tage, Lesetempo und Quizergebnisse pro Text
-- Tagesziel, Pausen, Mikrofon-Modus, Töne
+- Trainingszeit der letzten 14 Tage, Lesetempo und Quizergebnisse pro Text, Ergebnisse und Stufe pro Fach-Thema
+- Tagesziel, Pausen, Mikrofon-Modus, Töne, Lob vorlesen, Aufgaben automatisch vorlesen
 - Eigene Texte hinzufügen (werden automatisch in Seiten geteilt, Fragen optional)
 - Mehrere Kinderprofile auf einem Gerät, Sicherung herunterladen und wiederherstellen
 
@@ -47,6 +61,8 @@ Alle Daten bleiben lokal im Browser (localStorage). Es gibt kein Konto und keine
 
 - `index.html`, `style.css`: Grundgerüst und Gestaltung
 - `app.js`: die App (Ansichten, Lesen, Spiele, Belohnungen, Elternbereich)
+- `learn.js`: Fach-Übungen (Aufgaben-Generatoren, Stufen), Begleiter-Feedback
+- `subjects.js`: Fächer, Vokabeln, Grammatik, Natur-und-Technik-Fragen, Fach-Texte
 - `silben.js`: regelbasierte deutsche Silbentrennung
 - `content.js`: Texte, Fragen und Spielmaterial. Neue Texte hier im gleichen Format ergänzen
 - `sw.js`, `manifest.webmanifest`, `icon-*.png`: Offline-Funktion und App-Symbol
