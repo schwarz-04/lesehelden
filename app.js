@@ -142,7 +142,7 @@ function speakable(text, lang) {
   if (lang === 'en') return t.replace(/_{2,}/g, ' … ').replace(/\s+/g, ' ').trim();
   t = t.replace(/_{2,}/g, ' Lücke ')
     .replace(/(\d)\s*·\s*(\d)/g, '$1 mal $2').replace(/(\d)\s+:\s+(\d)/g, '$1 geteilt durch $2')
-    .replace(/(^|[\s(])[−-](\d)/g, '$1minus $2').replace(/(\d)\s*[−]\s*(\d)/g, '$1 minus $2').replace(/(\d)\s*\+\s*(\d)/g, '$1 plus $2')
+    .replace(/\(\s*\+(\d)/g, '(plus $1').replace(/(^|[\s(])[−-](\d)/g, '$1minus $2').replace(/([\d)])\s*[−]\s*([\d(])/g, '$1 minus $2').replace(/([\d)])\s*\+\s*([\d(])/g, '$1 plus $2')
     .replace(/\s=\s/g, ' gleich ').replace(/≈/g, ' ungefähr ').replace(/°C/g, ' Grad Celsius').replace(/(\d)\s*€/g, '$1 Euro').replace(/(\d)\s*ct\b/g, '$1 Cent')
     .replace(/(\d)\s*km\b/g, '$1 Kilometer').replace(/(\d)\s*cm\b/g, '$1 Zentimeter').replace(/(\d)\s*mm\b/g, '$1 Millimeter').replace(/(\d)\s*kg\b/g, '$1 Kilogramm')
     .replace(/(\d)\s*m\b/g, '$1 Meter').replace(/(\d)\s*g\b/g, '$1 Gramm').replace(/(\d)\s*h\b/g, '$1 Stunden').replace(/(\d)\s*min\b/g, '$1 Minuten').replace(/(\d)\s*s\b/g, '$1 Sekunden').replace(/(\d)\s*t\b/g, '$1 Tonnen')

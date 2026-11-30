@@ -314,7 +314,8 @@ table.t td.n { text-align: right; font-variant-numeric: tabular-nums; }
 #tnext { margin-top: 14px; }
 .slot.f { min-width: auto; }
 .term.long .w, .answer .w, .tq .w { white-space: normal; overflow-wrap: anywhere; }
-.term.long .sy, .answer .sy { display: inline-block; }
+.term.long .sy, .answer .zw .sy { display: inline-block; }
+.term.long { line-height: 1.5; }
 .answer > span:first-child { min-width: 0; }
 .pop .gloss { font-size: 17px; font-weight: 600; margin-bottom: 10px; color: var(--muted); }
 @media (max-width: 380px) {

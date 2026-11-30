@@ -179,6 +179,10 @@ window.NUT = {
 
 // Mathe: Fachbegriffe
 window.MATH_TERMS = [
+  { q: 'Wie heißt das Gesetz: a + b = b + a?', a: ['Kommutativgesetz', 'Assoziativgesetz', 'Einmaleins', 'Gegenzahl'], x: 'Kommutativgesetz (Vertauschungsgesetz): Bei einer Summe darf man die Summanden vertauschen. Der Wert ändert sich nicht.' },
+  { q: 'Wie heißt das Gesetz: (a + b) + c = a + (b + c)?', a: ['Assoziativgesetz', 'Kommutativgesetz', 'Gegenzahl', 'Differenz'], x: 'Assoziativgesetz (Verbindungsgesetz): Bei einer Summe darf man Klammern setzen, umsetzen oder weglassen.' },
+  { q: 'Welche Zahlen heißen Summanden?', a: ['Die Zahlen, die man addiert', 'Das Ergebnis einer Plus-Aufgabe', 'Die Zahlen, die man abzieht', 'Das Ergebnis einer Minus-Aufgabe'], x: 'Bei 5 + 14 = 19 sind 5 und 14 die Summanden. 19 ist die Summe.' },
+  { q: 'Welche Gegenzahl hat +7?', a: ['−7', '+7', '0', '7 − 7'], x: 'Die Gegenzahl hat denselben Abstand zur Null, aber das andere Vorzeichen. Die Gegenzahl von +7 ist −7.' },
   { q: 'Wie heißt das Ergebnis einer Plus-Aufgabe?', a: ['Summe', 'Differenz', 'Produkt', 'Quotient'], x: 'Beim Addieren (Plus) heißt das Ergebnis Summe. 3 + 4 = 7: 7 ist die Summe.' },
   { q: 'Wie heißt das Ergebnis einer Minus-Aufgabe?', a: ['Differenz', 'Summe', 'Produkt', 'Quotient'], x: 'Beim Subtrahieren (Minus) heißt das Ergebnis Differenz.' },
   { q: 'Wie heißt das Ergebnis einer Mal-Aufgabe?', a: ['Produkt', 'Summe', 'Quotient', 'Differenz'], x: 'Beim Multiplizieren (Mal) heißt das Ergebnis Produkt.' },

@@ -162,6 +162,75 @@ GEN.m_sach = L => {
 const bankGen = (bank, prefix) => () => { const it = pick(bank); return Object.assign(mc(it.q, it.a[0], it.a.slice(1)), { key: prefix + it.q, x: it.x, hint: 'Lies die Frage noch einmal langsam. Welche Antwort passt am besten?' }); };
 GEN.m_begr = bankGen(MATH_TERMS, 'b');
 
+// Rechengesetze: Kommutativgesetz (KG) und Assoziativgesetz (AG) der Addition, auch mit ganzen Zahlen
+const sgN = n => n < 0 ? `(−${-n})` : `(+${n})`;          // Zahl mit Vorzeichen in Klammern: (+13), (−7)
+const sgSayN = n => n < 0 ? `minus ${-n}` : `plus ${n}`;
+const sg = sgN, sgSay = sgSayN;
+const nz = (a, b) => { let n; do { n = ri(a, b); } while (n === 0); return n; };
+const LAW_KG = 'Kommutativgesetz (vertauschen)', LAW_AG = 'Assoziativgesetz (Klammern setzen)', LAW_NO = 'Stimmt nicht';
+const GES_HINT_KG = 'Kommutativgesetz: Bei einer Summe darf man die Summanden vertauschen. a + b = b + a';
+const GES_HINT_AG = 'Assoziativgesetz: Bei einer Summe darf man Klammern setzen, umsetzen oder weglassen. (a + b) + c = a + (b + c)';
+GEN.m_gesetz = L => {
+  const r = Math.random();
+  if (L === 1) {
+    if (r < .5) { // Welches Gesetz wurde benutzt?
+      const v = ri(0, 2), nat = Math.random() < .5, a = nat ? ri(3, 60) : nz(-20, 40), b = nat ? ri(3, 60) : nz(-20, 40), c = nat ? ri(3, 60) : nz(-20, 40);
+      const sg = nat ? String : sgN, sgSay = nat ? String : sgSayN;
+      let t, say, ok, x;
+      if (v === 0) { t = `${sg(a)} + ${sg(b)} = ${sg(b)} + ${sg(a)}`; say = `${sgSay(a)} plus ${sgSay(b)} gleich ${sgSay(b)} plus ${sgSay(a)}`; ok = LAW_KG; x = 'Die beiden Summanden haben die Plätze getauscht. Das ist das Kommutativgesetz: a + b = b + a. Das Vorzeichen wandert dabei immer mit.'; }
+      else if (v === 1) { t = `(${sg(a)} + ${sg(b)}) + ${sg(c)} = ${sg(a)} + (${sg(b)} + ${sg(c)})`; say = `Klammer auf ${sgSay(a)} plus ${sgSay(b)} Klammer zu plus ${sgSay(c)} gleich ${sgSay(a)} plus Klammer auf ${sgSay(b)} plus ${sgSay(c)} Klammer zu`; ok = LAW_AG; x = 'Die Reihenfolge ist gleich geblieben, nur die Klammer wurde umgesetzt. Das ist das Assoziativgesetz: (a + b) + c = a + (b + c).'; }
+      else { const m = ri(12, 60), n = ri(3, m - 2); t = `${m} − ${n} = ${n} − ${m}`; say = `${m} minus ${n} gleich ${n} minus ${m}`; ok = LAW_NO; x = `Das stimmt nicht: ${m} − ${n} = ${m - n}, aber ${n} − ${m} = ${fmt(n - m)}. Für das Subtrahieren gibt es kein Vertauschungsgesetz.`; }
+      return Object.assign(mc('Welches Rechengesetz wurde hier benutzt?', ok, [LAW_KG, LAW_AG, LAW_NO]), { term: { t, say, lang: 'de', long: t.length > 24 }, key: 'w' + t,
+        hint: v === 2 ? 'Rechne beide Seiten einzeln aus. Kommt dasselbe heraus?' : 'Schau genau: Haben Zahlen die Plätze getauscht oder wurde nur die Klammer verschoben?', x });
+    }
+    // Lücke füllen
+    const a = nz(-25, 30), b = nz(-25, 30);
+    if (r < .75) return { kind: 'num', q: 'Welche Zahl fehlt? Denk an das Kommutativgesetz.', term: { t: `${sg(a)} + ${sg(b)} = ${sg(b)} + ?`, say: `${sgSay(a)} plus ${sgSay(b)} gleich ${sgSay(b)} plus Lücke`, lang: 'de', long: true }, num: a, answer: fmt(a), neg: true, key: 'l' + a + b,
+      hint: 'Beim Vertauschen bleiben die Zahlen gleich, nur ihr Platz ändert sich. Das Vorzeichen nimmst du mit.', x: `${sg(a)} + ${sg(b)} = ${sg(b)} + ${sg(a)}. Die fehlende Zahl ist ${fmt(a)}.` };
+    const A = ri(12, 80), B = ri(12, 80), C = ri(12, 80);
+    return { kind: 'num', q: 'Welche Zahl fehlt? Denk an das Assoziativgesetz.', term: { t: `(${A} + ${B}) + ${C} = ${A} + (? + ${C})`, say: `Klammer auf ${A} plus ${B} Klammer zu plus ${C} gleich ${A} plus Klammer auf Lücke plus ${C} Klammer zu`, lang: 'de', long: true }, num: B, answer: String(B), key: 'k' + A + B + C,
+      hint: 'Beim Assoziativgesetz bleiben alle Zahlen an ihrem Platz. Nur die Klammer wird verschoben.', x: `(${A} + ${B}) + ${C} = ${A} + (${B} + ${C}). Die fehlende Zahl ist ${B}.` };
+  }
+  if (L === 2) {
+    if (r < .35) { // Welche Zahlen zuerst zusammenfassen?
+      const a = ri(101, 480), c = Math.ceil((a + 1) / 100) * 100 + 100 * ri(0, 1) - a; let b; do { b = ri(120, 890); } while ((a + b) % 10 === 0 || (b + c) % 10 === 0);
+      const sum = `${a} + ${b} + ${c}`;
+      return Object.assign(mc('Welche zwei Zahlen fasst du am besten zuerst zusammen?', `${a} + ${c}`, [`${a} + ${b}`, `${b} + ${c}`]), { term: { t: sum, lang: 'de', big: false }, key: 'p' + sum,
+        hint: 'Suche zwei Zahlen, die zusammen eine glatte Zahl ergeben. Schau auf die Einer: Welche ergeben zusammen 10?', x: `${a} + ${c} = ${a + c}. Mit dem Kommutativgesetz vertauschst du: ${b} + ${a} + ${c}. Mit dem Assoziativgesetz setzt du die Klammer: ${b} + (${a} + ${c}) = ${b} + ${a + c} = ${fmt(a + b + c)}.` });
+    }
+    if (r < .7) { // vorteilhaft rechnen mit drei Summanden
+      const a = ri(11, 89) * (Math.random() < .5 ? 5 : 1), c0 = Math.ceil((a + 1) / 100) * 100 - a, c = c0 < 5 ? c0 + 100 : c0; let b; do { b = ri(120, 890); } while ((a + b) % 10 === 0 || (b + c) % 10 === 0);
+      return { kind: 'num', q: 'Rechne vorteilhaft. Welche zwei Zahlen passen gut zusammen?', term: { t: `${a} + ${b} + ${c}`, lang: 'de', big: true }, num: a + b + c, answer: fmt(a + b + c), key: 'v' + a + b + c,
+        hint: `Vertausche zuerst (Kommutativgesetz), sodass ${a} und ${c} nebeneinander stehen. Rechne dann ${a} + ${c} zuerst (Assoziativgesetz).`,
+        x: `${a} + ${b} + ${c} = ${b} + (${a} + ${c}) = ${b} + ${a + c} = ${fmt(a + b + c)}` };
+    }
+    // Differenz als Summe schreiben
+    const m = ri(8, 40), n = ri(3, 30);
+    return Object.assign(mc(`Wie kannst du ${m} − ${n} als Summe schreiben?`, `${m} + (−${n})`, [`${m} + (+${n})`, `(−${m}) + ${n}`, `${n} + (−${m})`]), { term: { t: `${m} − ${n}`, lang: 'de', big: true }, key: 'd' + m + n,
+      hint: 'Aus Minus wird Plus, und der Subtrahend wird zu seiner Gegenzahl. Aus −7 wird + (−7).', x: `${m} − ${n} = ${m} − (+${n}) = ${m} + (−${n}). Jetzt ist es eine Summe, und du darfst vertauschen: (−${n}) + ${m}.` });
+  }
+  if (r < .4) { // Plus- und Minusglieder getrennt zusammenfassen
+    const p = [ri(4, 30), ri(4, 30)], q = [ri(3, 25), ri(3, 25)], P2 = p[0] + p[1], Q2 = q[0] + q[1], res = P2 - Q2;
+    const t = `${p[0]} − ${q[0]} + ${p[1]} − ${q[1]}`;
+    return { kind: 'num', q: 'Rechne vorteilhaft: Fasse Plusglieder und Minusglieder getrennt zusammen.', term: { t, lang: 'de', big: true, long: true }, num: res, answer: fmt(res), neg: true, key: 'g' + t,
+      hint: `Sortiere zuerst: alle Plusglieder nach vorne, alle Minusglieder nach hinten. ${p[0]} + ${p[1]} − ${q[0]} − ${q[1]}`,
+      x: `${t} = ${p[0]} + ${p[1]} − ${q[0]} − ${q[1]} = ${P2} − ${Q2} = ${fmt(res)}` };
+  }
+  if (r < .7) { // vier Summanden paarweise
+    const a = ri(1001, 4800), c = Math.ceil((a + 1) / 1000) * 1000 - a, b = ri(101, 480), d = Math.ceil((b + 1) / 100) * 100 - b;
+    if (c < 50 || d < 5 || b % 10 === 0) return GEN.m_gesetz(3);
+    return { kind: 'num', q: 'Rechne vorteilhaft. Bilde zwei Paare mit glatten Ergebnissen.', term: { t: `${fmt(a)} + ${b} + ${fmt(c)} + ${d}`, lang: 'de', long: true }, num: a + b + c + d, answer: fmt(a + b + c + d), key: 'q' + a + b,
+      hint: `Vertausche so, dass ${fmt(a)} und ${fmt(c)} sowie ${b} und ${d} nebeneinander stehen. Setze dann Klammern um die Paare.`,
+      x: `(${fmt(a)} + ${fmt(c)}) + (${b} + ${d}) = ${fmt(a + c)} + ${b + d} = ${fmt(a + b + c + d)}` };
+  }
+  // ganze Zahlen mit Vorzeichen: Klammer geschickt setzen
+  const a = ri(15, 60), c = -ri(3, 19), b = 10 * ri(1, 3) - c;  // b + c ergibt einen glatten Zehner
+  const t = `${sg(a)} + ${sg(b)} + ${sg(c)}`, res = a + b + c;
+  return { kind: 'num', q: 'Rechne vorteilhaft. Setze die Klammer an die passende Stelle.', term: { t, say: `${sgSay(a)} plus ${sgSay(b)} plus ${sgSay(c)}`, lang: 'de', long: true }, num: res, answer: fmt(res), neg: true, key: 'z' + t,
+    hint: `Rechne zuerst ${sg(b)} + ${sg(c)}. Das ergibt eine glatte Zahl. Denk an das Vorzeichen!`,
+    x: `${sg(a)} + (${sg(b)} + ${sg(c)}) = ${sg(a)} + ${sg(b + c)} = ${fmt(res)}` };
+};
+
 // ---------- Englisch ----------
 function vocabPool(L, needEmoji) {
   let pool = VOCAB.filter(v => v[4] <= L && (!needEmoji || v[2]));
@@ -185,7 +254,7 @@ GEN.e_vokde = L => {
 };
 GEN.e_hoer = L => {
   const v = pick(vocabPool(L, true));
-  const wr = shuffle(VOCAB.filter(x => x[2] && x[2] !== v[2] && x !== v)).slice(0, 3);
+  const seenE = new Set([v[2]]), wr = shuffle(VOCAB.filter(x => x[2] && x !== v)).filter(x => !seenE.has(x[2]) && seenE.add(x[2])).slice(0, 3);
   const opts = shuffle([v, ...wr]);
   return { kind: 'mc', q: 'Hör genau zu! Welches Bild passt?', listen: v[0], opts: opts.map(o => ({ t: o[2], emoji: true })), ans: opts.indexOf(v), answer: v[2], key: v[0], hint: 'Hör dir das Wort noch einmal an. Tippe auf den großen Lautsprecher.', x: `${v[0]} = ${v[1]} ${v[2]}`, sayX: [v[0], 'en'], review: `${v[0]} = ${v[1]}` };
 };
@@ -215,6 +284,7 @@ const TOPICS = [
   { id: 'm_neg', s: 'mathe', e: '🌡️', n: 'Negative Zahlen', d: 'Temperaturen unter null', tip: 'Stell dir ein Thermometer oder einen Zahlenstrahl vor. Wärmer heißt nach oben, kälter nach unten.' },
   { id: 'm_groe', s: 'mathe', e: '📏', n: 'Größen umrechnen', d: 'Länge, Gewicht, Zeit, Geld', tip: 'Lerne die Umrechnungszahlen auswendig: 1 m = 100 cm, 1 kg = 1000 g, 1 h = 60 min.' },
   { id: 'm_sach', s: 'mathe', e: '📝', n: 'Textaufgaben', d: 'Lesen, verstehen, rechnen', tip: 'Lies die Aufgabe zweimal. Achte auf Signalwörter wie „zusammen“, „noch“, „jedes“ oder „verteilt“.' },
+  { id: 'm_gesetz', s: 'mathe', e: '🔄', n: 'Rechengesetze', d: 'Vertauschen und Klammern setzen', tip: 'Kommutativgesetz: a + b = b + a. Assoziativgesetz: (a + b) + c = a + (b + c). Suche zuerst Zahlen, die zusammen eine glatte Zahl ergeben.' },
   { id: 'm_begr', s: 'mathe', e: '🧮', n: 'Mathe-Wörter', d: 'Summe, Differenz und Co.', tip: 'Merksatz: Summe bei Plus, Differenz bei Minus, Produkt bei Mal, Quotient bei Geteilt.' },
   { id: 'e_vok', s: 'englisch', e: '🇬🇧', n: 'Vokabeln: Englisch → Deutsch', d: 'Hören und verstehen', tip: 'Sprich jedes neue Wort laut nach. So merkst du es dir besser.' },
   { id: 'e_vokde', s: 'englisch', e: '🇩🇪', n: 'Vokabeln: Deutsch → Englisch', d: 'Das englische Wort finden', tip: 'Hör dir die Antworten mit 🔊 an. Oft hilft der Klang mehr als das Schriftbild.' },
@@ -252,7 +322,7 @@ const lvlName = l => ['', 'Stufe 1', 'Stufe 2', 'Stufe 3'][l];
 function sayTask(task, withQ) {
   const parts = [];
   if (withQ) { if (task.story) parts.push([task.story, 'de']); parts.push([task.q, 'de']); if (task.q2) parts.push([task.q2, 'de']); }
-  if (task.term && task.term.lang === 'de' && withQ) parts.push([task.term.t, 'de']);
+  if (task.term && task.term.lang === 'de' && withQ) parts.push([task.term.say || task.term.t, 'de']);
   if (task.term && task.term.lang === 'en') parts.push([task.term.t.replace('___', '…'), 'en']);
   if (task.listen) parts.push([task.listen, 'en']);
   TTS.seq(parts.map(p => p[0]), { langs: parts.map(p => p[1]), quiet: true });
@@ -262,11 +332,11 @@ const ZW_RE = /(millionen|million|milliarden|milliarde|tausend|hundert|zwanzig|d
 function zahlwortHTML(str) {
   return str.split(' ').map(w => { let k = 0; const parts = w.match(ZW_RE) || [w];
     if (parts.join('').toLowerCase() !== w.toLowerCase()) return wordsHTML(tokenize(w));
-    return `<span class="w${parts.length < 2 ? ' one' : ''}">${parts.map(x => `<span class="sy ${k++ % 2 ? 'b' : 'a'}">${esc(x)}</span>`).join('')}</span>`; }).join(' ');
+    return `<span class="w zw${parts.length < 2 ? ' one' : ''}">${parts.map(x => `<span class="sy ${k++ % 2 ? 'b' : 'a'}">${esc(x)}</span>`).join('')}</span>`; }).join(' ');
 }
 function taskHTML(str) {
   str = String(str);
-  if (/^[−\-+×·:=()\d.,\s]+$/.test(str)) return esc(str);
+  if (/^[−\-+×·:=()?\d.,\s]+$/.test(str)) return esc(str);
   if (T && T.tp && T.tp.id === 'm_wort' && /^[a-zäöüß ]+$/i.test(str) && /hundert|tausend|million|zig|zehn/i.test(str)) return zahlwortHTML(str);
   return textHTML(str);
 }

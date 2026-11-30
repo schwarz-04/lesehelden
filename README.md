@@ -17,7 +17,7 @@ Lern- und Lesetraining als Web-App (PWA) für Kinder der 5. Klasse (Gymnasium) m
 - Einstellbar: Schrift (Andika, Lexend, Atkinson Hyperlegible), Größe, Buchstaben-, Wort- und Zeilenabstand, Hintergrundfarbe, Vorlesetempo und Stimme
 
 **Fächer** (Bereich „Lernen“, Fächer-Leiste auch auf der Startseite)
-- 🔢 **Mathe:** Kopfrechnen, Einmaleins und Teilen, große Zahlen lesen (Zahlwörter nach Bausteinen eingefärbt), Runden, negative Zahlen, Größen umrechnen, Textaufgaben (Stufe 1: „Welche Rechnung passt?“), Mathe-Wörter. Eingabe über einen großen Ziffernblock
+- 🔢 **Mathe:** Kopfrechnen, Einmaleins und Teilen, große Zahlen lesen (Zahlwörter nach Bausteinen eingefärbt), Runden, negative Zahlen, Größen umrechnen, Textaufgaben (Stufe 1: „Welche Rechnung passt?“), Rechengesetze (Kommutativ- und Assoziativgesetz, vorteilhaft rechnen, Differenz als Summe, Plus- und Minusglieder), Mathe-Wörter. Eingabe über einen großen Ziffernblock
 - 🇬🇧 **Englisch:** Vokabeln in beide Richtungen (135 Wörter aus Klasse 5), Hören mit Bildern, Buchstabieren mit Kacheln, Grammatik (to be, have got, can, simple present, Fragen) mit deutscher Erklärung, Sätze bauen. Englische Wörter werden mit englischer Stimme vorgelesen
 - 🔬 **Natur und Technik:** Kennzeichen des Lebendigen, Wirbeltiere, Pflanzen, Körper und Gesundheit, Stoffe und Wasser, Strom und Magnetismus, jeweils mit Erklärung
 - Jedes Thema hat drei Stufen, die sich automatisch anpassen (ab 7 von 8 richtig hoch, bei 3 oder weniger zurück)
