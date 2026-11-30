@@ -1,6 +1,6 @@
 # Lesehelden 📚⭐
 
-Lern- und Lesetraining als Web-App (PWA) für Kinder der 5. Klasse (Gymnasium) mit Leseschwäche. Kurze Texte, Silbenhilfe, Vorlesen, Lernspiele, Übungen in Mathe, Englisch und Natur und Technik und ein Belohnungssystem, das zum Dranbleiben motiviert. Optimiert für das iPhone.
+Lern- und Lesetraining als Web-App (PWA) für Kinder der 5. Klasse (Gymnasium) mit Leseschwäche. Kurze Texte, Silbenhilfe, Vorlesen, Lernspiele, Übungen in Mathe, Englisch, Natur und Technik und Kunst und ein Belohnungssystem, das zum Dranbleiben motiviert. Optimiert für das iPhone.
 
 **Starten:** `index.html` über GitHub Pages ausliefern und auf dem Tablet oder Handy öffnen. In Safari über „Teilen → Zum Home-Bildschirm“, in Chrome über „App installieren“ wird daraus eine App, die auch offline funktioniert.
 
@@ -19,7 +19,8 @@ Lern- und Lesetraining als Web-App (PWA) für Kinder der 5. Klasse (Gymnasium) m
 **Fächer** (Bereich „Lernen“, Fächer-Leiste auch auf der Startseite)
 - 🔢 **Mathe:** Kopfrechnen, Einmaleins und Teilen, große Zahlen lesen (Zahlwörter nach Bausteinen eingefärbt), Runden, negative Zahlen, Größen umrechnen, Textaufgaben (Stufe 1: „Welche Rechnung passt?“), Rechengesetze (Kommutativ- und Assoziativgesetz, vorteilhaft rechnen, Differenz als Summe, Plus- und Minusglieder), Mathe-Wörter. Eingabe über einen großen Ziffernblock
 - 🇬🇧 **Englisch:** Vokabeln in beide Richtungen (135 Wörter aus Klasse 5), Hören mit Bildern, Buchstabieren mit Kacheln, Grammatik (to be, have got, can, simple present, Fragen) mit deutscher Erklärung, Sätze bauen. Englische Wörter werden mit englischer Stimme vorgelesen
-- 🔬 **Natur und Technik:** Kennzeichen des Lebendigen, Wirbeltiere, Pflanzen, Körper und Gesundheit, Stoffe und Wasser, Strom und Magnetismus, jeweils mit Erklärung
+- 🔬 **Natur und Technik:** Auge und Sinnesorgane, Kennzeichen des Lebendigen, Wirbeltiere, Pflanzen, Körper und Gesundheit, Stoffe und Wasser, Strom und Magnetismus, jeweils mit Erklärung
+- 🎨 **Kunst:** Farben mischen (Grund- und Mischfarben, Farbkreis, Komplementärfarben), Farben und ihre Wirkung, Bilder und Techniken, berühmte Künstler
 - Jedes Thema hat drei Stufen, die sich automatisch anpassen (ab 7 von 8 richtig hoch, bei 3 oder weniger zurück)
 - Lesetexte pro Fach mit Fragen, darunter vier englische Texte mit „Words to know“ und Übersetzung beim Antippen
 
@@ -34,7 +35,8 @@ Lern- und Lesetraining als Web-App (PWA) für Kinder der 5. Klasse (Gymnasium) m
 - Quizfragen nach jedem Text, Antworten können vorgelesen werden, „Im Text nachsehen“ ist erlaubt
 - Messung des Lesetempos (Wörter pro Minute) auf selbst gelesenen Seiten; wiederholtes Lesen wird extra belohnt, wenn das Kind schneller wird
 
-**Lernspiele (1–2 Minuten)**
+**Lernspiele (1–2 Minuten)**, nach Fächern sortiert
+- 🚀 Rechen-Rakete (Mathe), 🃏 Word-Memory (Englisch), 🧪 Forscher-Sortierer (Natur und Technik), 🎨 Farben-Mischer (Kunst)
 - ⚡ Blitzwörter (adaptives Schnellerkennen ähnlicher Wörter)
 - 🧱 Silben-Baumeister
 - 🪨 Stolpersätze (unpassendes Wort finden)
@@ -44,7 +46,7 @@ Lern- und Lesetraining als Web-App (PWA) für Kinder der 5. Klasse (Gymnasium) m
 **Motivation**
 - Sterne, Level mit Titeln, Münzen, Tagesziel mit Fortschrittsring, Tages-Serie 🔥
 - Überraschungs-Eier, die durch Lesezeit ausgebrütet werden: 24 Lesewesen zum Sammeln
-- Hüte für den Lese-Begleiter im Shop, 19 Abzeichen (auch für Mathe, Englisch und Natur und Technik), „Spiel des Tages“ mit doppelten Münzen
+- Hüte für den Lese-Begleiter im Shop, 21 Abzeichen (auch für die Fächer und die Fach-Spiele), „Spiel des Tages“ mit doppelten Münzen
 - Bewegungspausen nach einstellbarer Zeit
 
 **Für Eltern und Lehrkräfte** (geschützt durch eine Rechenaufgabe)
@@ -62,6 +64,8 @@ Alle Daten bleiben lokal im Browser (localStorage). Es gibt kein Konto und keine
 - `index.html`, `style.css`: Grundgerüst und Gestaltung
 - `app.js`: die App (Ansichten, Lesen, Spiele, Belohnungen, Elternbereich)
 - `learn.js`: Fach-Übungen (Aufgaben-Generatoren, Stufen), Begleiter-Feedback
+- `kunst.js`: Fach Kunst, Sinnesorgane, Material für die Fach-Spiele
+- `games.js`: Fach-Spiele
 - `subjects.js`: Fächer, Vokabeln, Grammatik, Natur-und-Technik-Fragen, Fach-Texte
 - `silben.js`: regelbasierte deutsche Silbentrennung
 - `content.js`: Texte, Fragen und Spielmaterial. Neue Texte hier im gleichen Format ergänzen

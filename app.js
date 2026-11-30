@@ -103,6 +103,8 @@ const BADGES = [
   { id: 'allsubj', e: '🎒', n: 'Allrounder', d: 'Mach eine Übung in Mathe, Englisch und Natur und Technik.', t: p => ['m_', 'e_', 'n_'].every(k => Object.entries(p.topics || {}).some(([id, s]) => id.startsWith(k) && s.plays)) },
   { id: 'math50', e: '🔢', n: 'Rechen-Profi', d: 'Löse 50 Mathe-Aufgaben beim ersten Versuch.', t: p => Object.entries(p.topics || {}).filter(([id]) => id.startsWith('m_')).reduce((a, [, s]) => a + s.right, 0) >= 50 },
   { id: 'eng50', e: '🇬🇧', n: 'English Star', d: 'Löse 50 Englisch-Aufgaben beim ersten Versuch.', t: p => Object.entries(p.topics || {}).filter(([id]) => id.startsWith('e_')).reduce((a, [, s]) => a + s.right, 0) >= 50 },
+  { id: 'kunst30', e: '🎨', n: 'Kunst-Kenner', d: 'Löse 30 Kunst-Aufgaben beim ersten Versuch.', t: p => Object.entries(p.topics || {}).filter(([id]) => id.startsWith('k_')).reduce((a, [, s]) => a + s.right, 0) >= 30 },
+  { id: 'allgames', e: '🕹️', n: 'Spiele-Profi', d: 'Spiele in jedem Fach mindestens ein Spiel.', t: p => (window.SUBJECTS || []).every(sb => GAMES.some(g => (g.s || 'deutsch') === sb.id && p.games[g.id] && p.games[g.id].plays)) },
   { id: 'nut50', e: '🔬', n: 'Forscher-Kopf', d: 'Löse 50 Aufgaben in Natur und Technik beim ersten Versuch.', t: p => Object.entries(p.topics || {}).filter(([id]) => id.startsWith('n_')).reduce((a, [, s]) => a + s.right, 0) >= 50 }
 ];
 function checkBadges() {
@@ -523,7 +525,8 @@ VIEWS.library = (m, f) => {
       <div class="stack" style="margin-top:6px">${list.length ? list.map(textCard).join('') : '<p class="muted center">Hier sind noch keine Texte. Eltern und Lehrkräfte können im Bereich „Ich“ eigene Texte hinzufügen.</p>'}</div>`;
   } else {
     const tps = TOPICS.filter(t => t.s === sub), texts = allTexts().filter(t => t.subject === sub);
-    body = `<h2 style="margin-top:6px">Übungen</h2><div class="grid2 wide3">${tps.map(t => { const st = (p.topics || {})[t.id]; const pct = st && st.total ? Math.round(st.right / st.total * 100) : null;
+    const sg = GAMES.filter(g => g.s === sub);
+    body = `${sg.map(g => `<button class="card row" data-act="game" data-id="${g.id}" style="width:100%;text-align:left;margin-bottom:14px"><span style="font-size:34px">${g.e}</span><div style="flex:1"><h3>Spiel: ${esc(g.n)}</h3><div class="muted small">${esc(g.d)}</div></div><span style="font-size:22px">▶</span></button>`).join('')}<h2 style="margin-top:6px">Übungen</h2><div class="grid2 wide3">${tps.map(t => { const st = (p.topics || {})[t.id]; const pct = st && st.total ? Math.round(st.right / st.total * 100) : null;
       return `<button class="card gcard topic" data-act="topic" data-id="${t.id}"><span class="e">${t.e}</span><h3>${esc(t.n)}</h3><p>${esc(t.d)}</p><span class="row" style="gap:6px;margin-top:auto;flex-wrap:wrap"><span class="tag">${lvlName(st ? st.lvl : 1)}</span>${pct !== null ? `<span class="tag ${pct >= 80 ? 'l1' : pct >= 50 ? 'l2' : 'l3'}">${pct} % richtig</span>` : ''}</span></button>`; }).join('')}</div>
       ${texts.length ? `<h2>Lesetexte</h2><div class="stack">${texts.map(textCard).join('')}</div>` : ''}`;
   }
@@ -846,8 +849,9 @@ const GAMES = [
 ];
 VIEWS.games = (m) => {
   const p = P();
+  const card = g => { const s = p.games[g.id] || {}; return `<button class="card gcard" data-act="game" data-id="${g.id}"><span class="e">${g.e}</span><h3>${g.n}</h3><p>${g.d}</p>${s.best ? `<span class="tag" style="align-self:flex-start">🏅 Rekord: ${s.best}</span>` : ''}</button>`; };
   m.innerHTML = `<div class="wrap"><h1>Lernspiele</h1><p class="muted">Kurze Runden von 1 bis 2 Minuten. Perfekt für zwischendurch!</p>
-    <div class="grid2 wide3">${GAMES.map(g => { const s = p.games[g.id] || {}; return `<button class="card gcard" data-act="game" data-id="${g.id}"><span class="e">${g.e}</span><h3>${g.n}</h3><p>${g.d}</p>${s.best ? `<span class="tag" style="align-self:flex-start">🏅 Rekord: ${s.best}</span>` : ''}</button>`; }).join('')}</div></div>`;
+    ${(window.SUBJECTS || [{ id: 'deutsch', e: '📖', n: 'Deutsch' }]).map(sb => { const gs = GAMES.filter(g => (g.s || 'deutsch') === sb.id); return gs.length ? `<h2 class="gsub">${sb.e} ${esc(sb.n)}</h2><div class="grid2 wide3">${gs.map(card).join('')}</div>` : ''; }).join('')}</div>`;
 };
 VIEWS.game = (m, id) => {
   const g = GAMES.find(x => x.id === id);
