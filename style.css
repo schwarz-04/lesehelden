@@ -259,8 +259,8 @@ table.t td.n { text-align: right; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition: none !important; } }
 
 /* Fächer */
-.subjects { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 14px; }
-.subj { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); font-size: 12.5px; font-weight: 600; border: 3px solid transparent; min-width: 0; line-height: 1.2; text-align: center; }
+.subjects { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 4px 0 14px; }
+.subj { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 2px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); font-size: 11.5px; hyphens: auto; -webkit-hyphens: auto; font-weight: 600; border: 3px solid transparent; min-width: 0; line-height: 1.2; text-align: center; }
 .subj .se { font-size: 28px; line-height: 1; }
 .subj.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
 .subjects.home .subj { padding: 12px 4px; }
@@ -319,11 +319,42 @@ table.t td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .answer > span:first-child { min-width: 0; }
 .pop .gloss { font-size: 17px; font-weight: 600; margin-bottom: 10px; color: var(--muted); }
 @media (max-width: 380px) {
-  .subj { font-size: 11px; } .subj .se { font-size: 24px; }
+  .subj { font-size: 10px; } .subj .se { font-size: 22px; }
+  .reader-top .pill { font-size: 13.5px; padding: 5px 9px; }
+  .mem { min-height: 76px; } .mem .face { font-size: 13.5px; } .swatch.big { width: 96px; height: 96px; }
   .be { font-size: 34px; } .bubble { font-size: 14px; }
   .term { font-size: 26px; } .term.big { font-size: 34px; } .term .te { font-size: 38px; }
   .key { min-height: 50px; font-size: 24px; } .typed { font-size: 34px; } .numbox { min-height: 62px; }
 }
+
+/* Fach-Spiele */
+.reader-top .pill { white-space: nowrap; overflow: hidden; min-width: 0; flex-shrink: 1; }
+.gsub { margin: 18px 0 10px; font-size: 19px; }
+.opts.three { grid-template-columns: repeat(3, 1fr); }
+.opts.three .opt { font-family: var(--display); font-weight: 600; font-variant-numeric: tabular-nums; padding: 20px 4px; }
+.flash.rocket { font-family: var(--display); font-weight: 600; font-variant-numeric: tabular-nums; }
+.memgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mem { position: relative; min-height: 86px; border-radius: 16px; background: var(--primary); color: #fff; box-shadow: 0 4px 0 #4a32b0; font-weight: 600; padding: 6px 4px; touch-action: manipulation; transition: transform .2s; }
+.mem .back { font-size: 28px; }
+.mem .face { display: none; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+.mem.up { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); transform: rotateY(0); animation: flip .25s; }
+.mem.up .back { display: none; } .mem.up .face { display: block; }
+.mem.done { background: var(--ok-soft); box-shadow: none; border: 2px solid var(--ok); }
+@keyframes flip { from { transform: scaleX(.2); } }
+.sortcard { min-height: 120px; display: grid; place-items: center; text-align: center; padding: 18px 14px; border-radius: 20px; background: var(--r-bg); box-shadow: var(--shadow); font-family: var(--r-font); font-size: calc(var(--r-size) * .95); letter-spacing: var(--r-ls); word-spacing: var(--r-ws); line-height: 1.45; color: var(--r-ink); margin-bottom: 16px; }
+.buckets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.buckets.many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.buckets.many .bucket:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.bucket { min-height: 58px; font-size: 17px; border: 3px solid transparent; }
+.bucket.rightb { background: var(--ok-soft); border-color: var(--ok); }
+.bucket.wrongb { background: var(--bad-soft); border-color: var(--bad); animation: shake .35s; }
+.swatch { display: inline-block; width: 64px; height: 64px; border-radius: 50%; border: 3px solid rgba(0,0,0,.12); box-shadow: inset 0 -6px 0 rgba(0,0,0,.08); vertical-align: middle; }
+.swatch.big { width: 120px; height: 120px; border-width: 4px; }
+.swatch.pop2 { animation: bjump .6s ease-out; }
+.pots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pot { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); font-weight: 600; border: 3px solid transparent; touch-action: manipulation; }
+.pot .swatch { width: 52px; height: 52px; }
+.pot.on { border-color: var(--primary); background: var(--primary-soft); transform: translateY(-3px); }
 
 /* Kleine iPhones (SE, mini) */
 @media (max-width: 380px) {

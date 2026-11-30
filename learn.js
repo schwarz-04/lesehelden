@@ -276,6 +276,40 @@ GEN.e_satz = L => {
 // ---------- Natur und Technik ----------
 Object.keys(NUT).forEach(k => { GEN['n_' + k] = bankGen(NUT[k], k); });
 
+// ---------- Kunst ----------
+Object.keys(KUNST).forEach(k => { GEN['k_' + k] = bankGen(KUNST[k], k); });
+const pn = id => { const x = PAINTS[id]; return `${x.e} ${x.n}`; };
+const mixName = x => (x.e ? x.e + ' ' : '') + x.n;
+const COMPL = [['Rot', 'Grün', '🔴', '🟢'], ['Blau', 'Orange', '🔵', '🟠'], ['Gelb', 'Violett', '🟡', '🟣']];
+GEN.k_farben = L => {
+  const r = Math.random(), prim = MIXES.slice(0, 3), all = MIXES;
+  if (L === 1 && r < .6 || L === 2 && r < .25) { // Welche Farbe entsteht?
+    const x = pick(L === 1 ? prim : all), others = all.filter(y => y !== x && !(y.p[0] === x.p[1] && y.p[1] === x.p[0]));
+    return Object.assign(mc(`Welche Farbe entsteht, wenn du ${PAINTS[x.p[0]].n} und ${PAINTS[x.p[1]].n} mischst?`, mixName(x), shuffle(others).slice(0, 3).map(mixName)),
+      { term: { t: `${pn(x.p[0])} + ${pn(x.p[1])} = ?`, lang: 'de' }, key: 'm' + x.n, hint: 'Stell dir vor, du mischst die beiden Farben im Malkasten. Welche Farbe liegt dazwischen?', x: x.x });
+  }
+  if (L === 1) { // Grund- oder Mischfarbe?
+    const c = pick([['Rot', 1], ['Gelb', 1], ['Blau', 1], ['Grün', 0], ['Orange', 0], ['Violett', 0]]);
+    return Object.assign(mc(`Ist ${c[0]} eine Grundfarbe oder eine Mischfarbe?`, c[1] ? 'Grundfarbe' : 'Mischfarbe', [c[1] ? 'Mischfarbe' : 'Grundfarbe']), { key: 'g' + c[0],
+      hint: 'Die drei Grundfarben sind Rot, Gelb und Blau. Alle anderen Farben kann man mischen.', x: c[1] ? `${c[0]} ist eine Grundfarbe. Man kann sie nicht aus anderen Farben mischen.` : `${c[0]} ist eine Mischfarbe. ${MIXES.find(m => m.n === c[0]).x}` });
+  }
+  if (L === 2) { // Aus welchen Farben mischst du ...?
+    const x = pick(all), right = `${PAINTS[x.p[0]].n} und ${PAINTS[x.p[1]].n}`;
+    const wrongs = all.filter(y => y.n !== x.n).map(y => `${PAINTS[y.p[0]].n} und ${PAINTS[y.p[1]].n}`);
+    return Object.assign(mc(`Aus welchen zwei Farben mischst du ${x.n}?`, right, shuffle(wrongs)), { term: { t: `<span class="swatch" style="background:${x.c}"></span>`, html: true, lang: 'de' }, key: 'r' + x.n,
+      hint: x.p.includes('weiss') ? 'Hellere Farben entstehen mit Weiß.' : x.p.includes('schwarz') ? 'Dunklere Farben entstehen mit Schwarz.' : 'Mischfarben entstehen aus zwei Grundfarben.', x: x.x });
+  }
+  // Stufe 3: Komplementärfarben, warm und kalt
+  if (r < .6) {
+    const [a, b, ea, eb] = pick(COMPL), flip = Math.random() < .5, from = flip ? [b, eb] : [a, ea], to = flip ? a : b;
+    return Object.assign(mc(`Welche Farbe liegt im Farbkreis genau gegenüber von ${from[0]}?`, to, ['Rot', 'Grün', 'Blau', 'Orange', 'Gelb', 'Violett'].filter(c => c !== from[0] && c !== to)), { term: { t: `${from[1]} ${from[0]}`, lang: 'de' }, key: 'k' + from[0],
+      hint: 'Merke dir die drei Paare: Rot und Grün, Blau und Orange, Gelb und Violett.', x: `${from[0]} und ${to} sind Komplementärfarben. Nebeneinander leuchten sie besonders stark.` });
+  }
+  const warm = Math.random() < .5, c = warm ? pick(['Rot', 'Orange', 'Gelb']) : pick(['Blau', 'Blaugrün', 'Türkis']);
+  return Object.assign(mc(`Welche dieser Farben wirkt ${warm ? 'warm' : 'kalt'}?`, c, shuffle(warm ? ['Blau', 'Türkis', 'Blaugrün'] : ['Rot', 'Orange', 'Gelb'])), { key: 'w' + c + warm,
+    hint: 'Warme Farben erinnern an Feuer und Sonne, kalte an Wasser und Eis.', x: warm ? `${c} wirkt warm, wie Feuer oder Sonne.` : `${c} wirkt kalt, wie Wasser oder Eis.` });
+};
+
 const TOPICS = [
   { id: 'm_kopf', s: 'mathe', e: '➕', n: 'Kopfrechnen', d: 'Plus und Minus bis 1000', tip: 'Zerlege große Zahlen in Hunderter, Zehner und Einer und rechne in kleinen Schritten.' },
   { id: 'm_mal', s: 'mathe', e: '✖️', n: 'Mal und Geteilt', d: 'Einmaleins und Teilen', tip: 'Übe jeden Tag eine Einmaleins-Reihe laut. Geteilt-Aufgaben kannst du mit der Mal-Aufgabe prüfen.' },
@@ -292,12 +326,17 @@ const TOPICS = [
   { id: 'e_spell', s: 'englisch', e: '🔡', n: 'Buchstabieren', d: 'Englische Wörter richtig schreiben', tip: 'Englische Wörter schreibt man oft anders, als man sie spricht. Sprich sie in Gedanken „falsch“, wie man sie schreibt.' },
   { id: 'e_gram', s: 'englisch', e: '🧩', n: 'Grammatik', d: 'am/is/are, has/have, -s und mehr', tip: 'Merke: he, she, it – das „s“ muss mit! Und bei „I“ immer „I am“.' },
   { id: 'e_satz', s: 'englisch', e: '🧱', n: 'Sätze bauen', d: 'Die richtige Reihenfolge', tip: 'Englische Sätze haben meistens diese Reihenfolge: Person – Verb – Rest.' },
+  { id: 'n_sinne', s: 'nut', e: '👁️', n: 'Auge und Sinnesorgane', d: 'Sehen, Hören, Riechen, Schmecken, Tasten', tip: 'Zeichne ein Auge und beschrifte Iris, Pupille, Linse, Netzhaut und Sehnerv. Bilder helfen beim Merken.' },
   { id: 'n_leben', s: 'nut', e: '🌱', n: 'Kennzeichen des Lebens', d: 'Was ist ein Lebewesen?', tip: 'Merke dir die Kennzeichen: Wachstum, Bewegung, Reizbarkeit, Stoffwechsel und Fortpflanzung.' },
   { id: 'n_wirbeltiere', s: 'nut', e: '🦴', n: 'Wirbeltiere', d: 'Fische, Amphibien, Reptilien, Vögel, Säugetiere', tip: 'Achte auf Haut, Atmung und Fortpflanzung: Federn = Vogel, Fell und Milch = Säugetier.' },
   { id: 'n_pflanzen', s: 'nut', e: '🌻', n: 'Pflanzen und Blüten', d: 'Wachstum, Blüte, Samen', tip: 'Zeichne eine Blüte und beschrifte die Teile. Bilder helfen beim Merken.' },
-  { id: 'n_koerper', s: 'nut', e: '🫀', n: 'Unser Körper', d: 'Herz, Lunge, Knochen, Sinne', tip: 'Zeig beim Lernen auf deinen eigenen Körper: Wo ist das Herz, wo die Lunge?' },
+  { id: 'n_koerper', s: 'nut', e: '🫀', n: 'Unser Körper', d: 'Herz, Lunge, Knochen, Gesundheit', tip: 'Zeig beim Lernen auf deinen eigenen Körper: Wo ist das Herz, wo die Lunge?' },
   { id: 'n_stoffe', s: 'nut', e: '🧊', n: 'Stoffe und Wasser', d: 'Fest, flüssig, gasförmig', tip: 'Denk an Eis, Wasser und Dampf im Alltag. Das macht die Fachwörter leichter.' },
-  { id: 'n_strom', s: 'nut', e: '💡', n: 'Strom und Sicherheit', d: 'Stromkreis, Leiter, Schalter', tip: 'Ein Stromkreis muss geschlossen sein, wie ein Kreis ohne Lücke.' }
+  { id: 'n_strom', s: 'nut', e: '💡', n: 'Strom und Sicherheit', d: 'Stromkreis, Leiter, Schalter', tip: 'Ein Stromkreis muss geschlossen sein, wie ein Kreis ohne Lücke.' },
+  { id: 'k_farben', s: 'kunst', e: '🎨', n: 'Farben mischen', d: 'Grundfarben, Mischfarben, Farbkreis', tip: 'Merke dir: Rot, Gelb und Blau sind die Grundfarben. Gelb + Blau = Grün, Rot + Gelb = Orange, Rot + Blau = Violett.' },
+  { id: 'k_wirkung', s: 'kunst', e: '🌈', n: 'Farben und ihre Wirkung', d: 'Warm, kalt, Komplementärfarben', tip: 'Warme Farben erinnern an Feuer, kalte an Wasser. Komplementärfarben liegen sich im Farbkreis gegenüber.' },
+  { id: 'k_begriffe', s: 'kunst', e: '🖌️', n: 'Bilder und Techniken', d: 'Porträt, Collage, Aquarell und mehr', tip: 'Schau dir ein Bild an und frag dich: Was ist vorne, was hinten? Mit welcher Technik wurde es gemacht?' },
+  { id: 'k_kuenstler', s: 'kunst', e: '🖼️', n: 'Berühmte Künstler', d: 'Van Gogh, Monet, Dürer und Co.', tip: 'Verbinde jeden Namen mit einem Bild: van Gogh mit der Sternennacht, Monet mit den Seerosen, Dürer mit dem Feldhasen.' },
 ];
 const topicById = id => TOPICS.find(t => t.id === id);
 function topicState(id, p = P()) { p.topics = p.topics || {}; return (p.topics[id] = p.topics[id] || { lvl: 1, plays: 0, right: 0, total: 0, best: 0 }); }
@@ -322,7 +361,7 @@ const lvlName = l => ['', 'Stufe 1', 'Stufe 2', 'Stufe 3'][l];
 function sayTask(task, withQ) {
   const parts = [];
   if (withQ) { if (task.story) parts.push([task.story, 'de']); parts.push([task.q, 'de']); if (task.q2) parts.push([task.q2, 'de']); }
-  if (task.term && task.term.lang === 'de' && withQ) parts.push([task.term.say || task.term.t, 'de']);
+  if (task.term && task.term.lang === 'de' && withQ && !task.term.html) parts.push([task.term.say || task.term.t, 'de']);
   if (task.term && task.term.lang === 'en') parts.push([task.term.t.replace('___', '…'), 'en']);
   if (task.listen) parts.push([task.listen, 'en']);
   TTS.seq(parts.map(p => p[0]), { langs: parts.map(p => p[1]), quiet: true });
@@ -360,7 +399,7 @@ VIEWS.task = (m) => {
     <div class="taskcard">
       ${t.story ? `<div class="story ${sylClass()}" id="story">${textHTML(t.story)}</div>` : ''}
       <div class="row" style="align-items:flex-start"><div class="tq ${sylClass()}" id="tqt" style="flex:1">${textHTML(t.q)}${t.q2 ? '<br>' + textHTML(t.q2) : ''}</div><button class="iconbtn" id="tsay" aria-label="Vorlesen">🔊</button></div>
-      ${t.term ? `<div class="term${t.term.big ? ' big' : ''}${t.term.long ? ' long' : ''} ${t.term.lang === 'de' ? sylClass() : ''}" lang="${t.term.lang}">${t.term.e ? `<span class="te">${t.term.e}</span>` : ''}${t.term.lang === 'de' ? taskHTML(t.term.t) : esc(t.term.t)}${t.term.lang === 'en' ? ' <button class="spk2" id="termsay" aria-label="Anhören">🔊</button>' : ''}</div>` : ''}
+      ${t.term ? `<div class="term${t.term.big ? ' big' : ''}${t.term.long ? ' long' : ''} ${t.term.lang === 'de' ? sylClass() : ''}" lang="${t.term.lang}">${t.term.e ? `<span class="te">${t.term.e}</span>` : ''}${t.term.html ? t.term.t : t.term.lang === 'de' ? taskHTML(t.term.t) : esc(t.term.t)}${t.term.lang === 'en' ? ' <button class="spk2" id="termsay" aria-label="Anhören">🔊</button>' : ''}</div>` : ''}
       ${t.listen && !t.term ? '<button class="btn big block" id="listen" style="margin-top:6px">🔊 Nochmal hören</button>' : t.listen ? '<button class="btn sm" id="listen" style="margin-top:8px">🔊 Englisch anhören</button>' : ''}
     </div>
     <div id="ansarea">${body}</div>
@@ -420,7 +459,7 @@ function solved(revealed, tilesDone) {
   const t = T.task; T.done = true;
   const firstTry = !revealed && T.tries === 0;
   const st = topicState(T.tp.id); st.total++;
-  if (firstTry) { T.first++; st.right++; } else T.wrongs.push(t.review || `${t.term && t.term.lang === 'de' && !t.term.long ? t.term.t + ' → ' : ''}${t.x || t.answer}`);
+  if (firstTry) { T.first++; st.right++; } else T.wrongs.push(t.review || `${t.term && t.term.lang === 'de' && !t.term.long && !t.term.html ? t.term.t + ' → ' : ''}${t.x || t.answer}`);
   day().tasks = (day().tasks || 0) + 1; save();
   let msg;
   if (revealed && !tilesDone) msg = 'Schau mal, so ist es richtig. Beim nächsten Mal klappt es!';
