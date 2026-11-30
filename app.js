@@ -30,7 +30,7 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (
 const P = () => DB.profiles[DB.current];
 
 const DEFAULT_SET = { font: 'Andika', size: 26, ls: 0.04, ws: 0.18, lh: 1.9, syl: 'color', sylc: 0, bg: 'cream', rate: 0.85, voice: '', focus: false, sound: true, pace: 70 };
-const DEFAULT_CFG = { goal: 10, pause: 10, mic: false };
+const DEFAULT_CFG = { goal: 10, pause: 10, mic: false, fbVoice: true, autoRead: false };
 function fixProfile(p) {
   p.set = Object.assign({}, DEFAULT_SET, p.set || {});
   p.cfg = Object.assign({}, DEFAULT_CFG, p.cfg || {});
@@ -50,7 +50,7 @@ const gamesPlayed = p => Object.values(p.games).reduce((a, g) => a + (g.plays ||
 
 // ---------- Texte ----------
 function allTexts() {
-  return TEXTS.concat(DB.custom.map(c => ({ ...c, type: 'own', emoji: c.emoji || '✏️' })));
+  return TEXTS.concat(window.SUBJECT_TEXTS || [], DB.custom.map(c => ({ ...c, type: 'own', emoji: c.emoji || '✏️' })));
 }
 const getText = id => allTexts().find(t => t.id === id);
 function isLocked(t, p = P()) {
@@ -60,7 +60,7 @@ function isLocked(t, p = P()) {
 }
 const wordCount = t => t.pages.reduce((a, pg) => a + pg.trim().split(/\s+/).length, 0);
 function nextText(p = P()) {
-  const list = allTexts();
+  const list = allTexts().filter(t => !t.subject || t.subject === 'deutsch');
   const s = list.find(t => t.series && !isLocked(t, p) && !(p.texts[t.id] && p.texts[t.id].done));
   if (s) return { t: s, again: false };
   const o = list.find(t => !t.series && !(p.texts[t.id] && p.texts[t.id].done));
@@ -99,7 +99,11 @@ const BADGES = [
   { id: 'games', e: '🎮', n: 'Spiele-Fan', d: 'Spiele 10 Lernspiele.', t: p => gamesPlayed(p) >= 10 },
   { id: 'coll5', e: '🥚', n: 'Sammler', d: 'Sammle 5 Lesewesen.', t: p => p.creatures.length >= 5 },
   { id: 'coll24', e: '👑', n: 'Alle gefunden', d: 'Sammle alle 24 Lesewesen.', t: p => p.creatures.length >= CREATURES.length },
-  { id: 'mic', e: '🎤', n: 'Vorlese-Star', d: 'Lies eine Seite laut ins Mikrofon.', t: p => !!p.flags.mic }
+  { id: 'mic', e: '🎤', n: 'Vorlese-Star', d: 'Lies eine Seite laut ins Mikrofon.', t: p => !!p.flags.mic },
+  { id: 'allsubj', e: '🎒', n: 'Allrounder', d: 'Mach eine Übung in Mathe, Englisch und Natur und Technik.', t: p => ['m_', 'e_', 'n_'].every(k => Object.entries(p.topics || {}).some(([id, s]) => id.startsWith(k) && s.plays)) },
+  { id: 'math50', e: '🔢', n: 'Rechen-Profi', d: 'Löse 50 Mathe-Aufgaben beim ersten Versuch.', t: p => Object.entries(p.topics || {}).filter(([id]) => id.startsWith('m_')).reduce((a, [, s]) => a + s.right, 0) >= 50 },
+  { id: 'eng50', e: '🇬🇧', n: 'English Star', d: 'Löse 50 Englisch-Aufgaben beim ersten Versuch.', t: p => Object.entries(p.topics || {}).filter(([id]) => id.startsWith('e_')).reduce((a, [, s]) => a + s.right, 0) >= 50 },
+  { id: 'nut50', e: '🔬', n: 'Forscher-Kopf', d: 'Löse 50 Aufgaben in Natur und Technik beim ersten Versuch.', t: p => Object.entries(p.topics || {}).filter(([id]) => id.startsWith('n_')).reduce((a, [, s]) => a + s.right, 0) >= 50 }
 ];
 function checkBadges() {
   const p = P(); if (!p) return;
@@ -132,29 +136,58 @@ const SFX = {
 };
 
 // ---------- Vorlesen (Sprachausgabe) ----------
+// Text so umformen, dass die Stimme ihn gut ausspricht (Zeichen, Abkürzungen, Emojis)
+function speakable(text, lang) {
+  let t = String(text).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}]/gu, ' ');
+  if (lang === 'en') return t.replace(/_{2,}/g, ' … ').replace(/\s+/g, ' ').trim();
+  t = t.replace(/_{2,}/g, ' Lücke ')
+    .replace(/(\d)\s*·\s*(\d)/g, '$1 mal $2').replace(/(\d)\s+:\s+(\d)/g, '$1 geteilt durch $2')
+    .replace(/\(\s*\+(\d)/g, '(plus $1').replace(/(^|[\s(])[−-](\d)/g, '$1minus $2').replace(/([\d)])\s*[−]\s*([\d(])/g, '$1 minus $2').replace(/([\d)])\s*\+\s*([\d(])/g, '$1 plus $2')
+    .replace(/\s=\s/g, ' gleich ').replace(/≈/g, ' ungefähr ').replace(/°C/g, ' Grad Celsius').replace(/(\d)\s*€/g, '$1 Euro').replace(/(\d)\s*ct\b/g, '$1 Cent')
+    .replace(/(\d)\s*km\b/g, '$1 Kilometer').replace(/(\d)\s*cm\b/g, '$1 Zentimeter').replace(/(\d)\s*mm\b/g, '$1 Millimeter').replace(/(\d)\s*kg\b/g, '$1 Kilogramm')
+    .replace(/(\d)\s*m\b/g, '$1 Meter').replace(/(\d)\s*g\b/g, '$1 Gramm').replace(/(\d)\s*h\b/g, '$1 Stunden').replace(/(\d)\s*min\b/g, '$1 Minuten').replace(/(\d)\s*s\b/g, '$1 Sekunden').replace(/(\d)\s*t\b/g, '$1 Tonnen')
+    .replace(/\bz\. ?B\./g, 'zum Beispiel').replace(/\bMin\./g, 'Minuten').replace(/\bStd\./g, 'Stunden').replace(/\bca\./g, 'circa').replace(/\bISS\b/g, 'I S S').replace(/\bAG\b/g, 'A G')
+    .replace(/(\d)\.(\d{3})/g, '$1$2').replace(/→/g, ' heißt ').replace(/\s+/g, ' ').trim();
+  return t;
+}
 const TTS = {
-  voices: [], speaking: false, token: 0, timer: null,
+  voices: [], en: [], speaking: false, token: 0, timer: null,
   ok() { return 'speechSynthesis' in window; },
   init() {
     if (!this.ok()) return;
-    const load = () => { this.voices = speechSynthesis.getVoices().filter(v => /^de(-|_|$)/i.test(v.lang)); };
+    const load = () => { const all = speechSynthesis.getVoices(); this.voices = all.filter(v => /^de(-|_|$)/i.test(v.lang)); this.en = all.filter(v => /^en(-|_|$)/i.test(v.lang)); };
     load(); speechSynthesis.onvoiceschanged = load;
   },
-  voice() {
-    const p = P(), vs = this.voices; if (!vs.length) return null;
-    return vs.find(v => p && v.voiceURI === p.set.voice) || vs.find(v => /Anna|Petra|Helena|Katja|Marlene|Vicki|Google Deutsch/i.test(v.name)) || vs.find(v => /de-DE/i.test(v.lang)) || vs[0];
+  voice(lang) {
+    const p = P();
+    if (lang === 'en') {
+      const vs = this.en; if (!vs.length) return null;
+      return vs.find(v => p && v.voiceURI === p.set.voiceEn) || vs.find(v => /en-GB/i.test(v.lang) && /Premium|Enhanced|Erweitert/i.test(v.name)) || vs.find(v => /Daniel|Kate|Serena|Martha|Arthur|Google UK English Female|Libby|Sonia/i.test(v.name)) || vs.find(v => /en-GB/i.test(v.lang)) || vs.find(v => /en-US/i.test(v.lang)) || vs[0];
+    }
+    const vs = this.voices; if (!vs.length) return null;
+    return vs.find(v => p && v.voiceURI === p.set.voice) || vs.find(v => /Premium|Enhanced|Erweitert/i.test(v.name) && /^de-DE/i.test(v.lang)) || vs.find(v => /Anna|Petra|Helena|Katja|Marlene|Vicki|Hedda|Google Deutsch|Seraphina|Amala/i.test(v.name)) || vs.find(v => /de-DE/i.test(v.lang) && v.localService) || vs.find(v => /de-DE/i.test(v.lang)) || vs[0];
   },
   stop() { this.token++; this.speaking = false; clearTimeout(this.timer); try { speechSynthesis.cancel(); } catch (e) { } },
+  // Mehrere Sätze nacheinander sprechen (kurze Häppchen klingen natürlicher und brechen nicht ab)
+  seq(texts, { langs = [], quiet, onend, rate } = {}) {
+    const items = [];
+    texts.forEach((t, i) => { if (!t) return; const lang = langs[i] || 'de'; String(t).replace(/([.!?])\s+(?=[A-ZÄÖÜ„"])/g, '$1\n').split('\n').forEach(x => { if (x.trim()) items.push([x, lang]); }); });
+    let k = 0; const my = this.token + 1;
+    const next = () => { if (k > 0 && this.token !== my) return; if (k >= items.length) { if (onend) onend(); return; } const [t, lang] = items[k++]; this.say(t, { lang, quiet, rate, onend: () => setTimeout(next, 120), keepToken: k > 1 }); };
+    next();
+  },
   // Spricht einen Text. onword(k) meldet das gerade gesprochene Wort (Index in text.split(/\s+/)).
-  say(text, { rate, onword, onend } = {}) {
-    this.stop();
+  say(text, { rate, onword, onend, quiet, lang = 'de', keepToken } = {}) {
+    if (keepToken) { clearTimeout(this.timer); try { speechSynthesis.cancel(); } catch (e) { } } else this.stop();
     const my = this.token;
-    if (!this.ok()) { if (onend) setTimeout(onend, 400); return; }
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'de-DE'; const v = this.voice(); if (v) u.voice = v;
-    u.rate = rate || (P() ? P().set.rate : .85);
-    const starts = []; text.replace(/\S+/g, (m, i) => { starts.push(i); return m; });
-    const words = text.split(/\s+/);
+    if (!this.ok() || !text) { if (onend) setTimeout(onend, 400); return; }
+    const spoken = onword ? String(text) : speakable(text, lang);
+    if (!spoken) { if (onend) setTimeout(onend, 50); return; }
+    const u = new SpeechSynthesisUtterance(spoken);
+    u.lang = lang === 'en' ? 'en-GB' : 'de-DE'; const v = this.voice(lang); if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = rate || (P() ? P().set.rate : .85); u.pitch = 1.05;
+    const starts = []; spoken.replace(/\S+/g, (m, i) => { starts.push(i); return m; });
+    const words = spoken.split(/\s+/);
     let gotBoundary = false;
     if (onword) {
       u.onboundary = e => {
@@ -165,7 +198,7 @@ const TTS = {
       };
     }
     let started = false;
-    const guard = setTimeout(() => { if (!started && my === this.token) { try { speechSynthesis.cancel(); } catch (e) { } end(); if (!TTS.warned) { TTS.warned = true; toast('Vorlesen klappt auf diesem Gerät gerade nicht. Prüfe die Lautstärke oder die Sprachausgabe.'); } } }, 3000);
+    const guard = setTimeout(() => { if (!started && my === this.token) { try { speechSynthesis.cancel(); } catch (e) { } end(); if (!quiet && !TTS.warned) { TTS.warned = true; toast('Vorlesen klappt auf diesem Gerät gerade nicht. Prüfe die Lautstärke oder die Sprachausgabe.'); } } }, 3000);
     u.onstart = () => {
       started = true; clearTimeout(guard);
       if (!onword || my !== this.token) return;
@@ -183,7 +216,8 @@ const TTS = {
     let ended = false;
     const end = () => { if (ended) return; ended = true; clearTimeout(guard); clearTimeout(this.timer); if (my !== this.token) return; this.speaking = false; if (onend) onend(); };
     u.onend = end; u.onerror = end;
-    this.speaking = true;
+    this.speaking = true; this.u = u; // iOS: Referenz halten, sonst feuert onend manchmal nicht
+    try { speechSynthesis.resume(); } catch (e) { }
     speechSynthesis.speak(u);
   }
 };
@@ -201,13 +235,13 @@ function tokenize(page) {
   if (!sentences[sentences.length - 1].length) sentences.pop();
   return { words, sentences };
 }
-function sylHTML(core) {
-  const sy = silben(core);
+function sylHTML(core, lang) {
+  const sy = lang === 'en' ? [core] : silben(core);
   return { n: sy.length, html: sy.map((x, k) => `<span class="sy ${k % 2 ? 'b' : 'a'}">${esc(x)}</span>`).join('') };
 }
-function wordsHTML(tok) {
+function wordsHTML(tok, lang) {
   return tok.words.map((w, i) => {
-    const s = sylHTML(w.core);
+    const s = sylHTML(w.core, lang);
     return `<span class="w${s.n < 2 ? ' one' : ''}" data-i="${i}" data-s="${w.s}">${esc(w.pre)}${s.html}${esc(w.post)}</span>`;
   }).join(' ');
 }
@@ -235,11 +269,12 @@ function applySettings() {
 // ---------- Oberfläche: Grundgerüst ----------
 let CUR = 'home', ARG = null, sessionSec = 0, lastInput = Date.now(), cleanup = null;
 const ACTIVE = new Set(['reader', 'quiz', 'game', 'intro']);
-const TABS = [['home', '🏠', 'Start'], ['library', '📚', 'Lesen'], ['games', '🎮', 'Spiele'], ['collection', '🥚', 'Sammlung'], ['me', '😊', 'Ich']];
+const TABS = [['home', '🏠', 'Start'], ['library', '📚', 'Lernen'], ['games', '🎮', 'Spiele'], ['collection', '🥚', 'Sammlung'], ['me', '😊', 'Ich']];
 function view(name, arg) {
   if (cleanup) { try { cleanup(); } catch (e) { } cleanup = null; }
   TTS.stop(); closePop();
   CUR = name; ARG = arg;
+  const dk = $('#dock'); dk.hidden = true; dk.innerHTML = '';
   const tab = TABS.find(t => t[0] === name);
   const tb = $('#tabbar'); tb.hidden = !tab;
   if (tab) tb.innerHTML = TABS.map(t => `<button class="tab${t[0] === name ? ' on' : ''}" data-act="tab" data-v="${t[0]}"><span class="ti">${t[1]}</span>${t[2]}</button>`).join('');
@@ -281,8 +316,9 @@ const avatarHTML = (p, cls = '') => `<div class="avatar ${cls}">${p.hat ? `<span
 
 // Wort antippen: Silben groß zeigen und vorlesen
 function closePop() { const p = $('#pop'); if (p) p.remove(); }
-function wordPop(el, core) {
+function wordPop(el, core, lang) {
   closePop(); if (!core) return;
+  if (lang === 'en') return wordPopEn(el, core);
   const sy = silben(core);
   const r = el.getBoundingClientRect();
   const d = document.createElement('div'); d.className = 'pop'; d.id = 'pop';
@@ -295,6 +331,15 @@ function wordPop(el, core) {
   d.style.top = top + 'px'; d.style.left = clamp(r.left + r.width / 2, d.offsetWidth / 2 + 8, innerWidth - d.offsetWidth / 2 - 8) + 'px';
   TTS.say(core, { rate: .7 });
 }
+function wordPopEn(el, core) {
+  const r = el.getBoundingClientRect(), g = (window.EN_GLOSS || {})[core.toLowerCase()];
+  const d = document.createElement('div'); d.className = 'pop'; d.id = 'pop';
+  d.innerHTML = `<div class="big" lang="en">${esc(core)}</div>${g ? `<div class="gloss">🇩🇪 ${esc(g)}</div>` : ''}<div class="row" style="justify-content:center"><button class="btn sm" data-act="popen">🔊 Nochmal</button></div>`;
+  d.dataset.core = core; document.body.appendChild(d);
+  const h = d.offsetHeight; let top = r.top - h - 10; if (top < 10) top = r.bottom + 10;
+  d.style.top = top + 'px'; d.style.left = clamp(r.left + r.width / 2, d.offsetWidth / 2 + 8, innerWidth - d.offsetWidth / 2 - 8) + 'px';
+  TTS.say(core, { lang: 'en', rate: .75 });
+}
 function speakSyllables(core) {
   const sy = silben(core); let i = 0;
   const next = () => { if (i < sy.length) TTS.say(sy[i++], { rate: .7, onend: () => setTimeout(next, 120) }); else setTimeout(() => TTS.say(core, { rate: .75 }), 200); };
@@ -306,11 +351,13 @@ const ACT = {
   tab: el => view(el.dataset.v),
   go: el => view(el.dataset.v, el.dataset.arg),
   text: el => { const t = getText(el.dataset.id); if (!t) return; if (isLocked(t)) { toast('🔒 Lies zuerst das Kapitel davor!'); SFX.play('bad'); return; } view('intro', t.id); },
+  popen: () => { const d = $('#pop'); if (d) TTS.say(d.dataset.core, { lang: 'en', rate: .75 }); },
   popword: () => { const d = $('#pop'); if (d) TTS.say(d.dataset.core, { rate: .7 }); },
   popsyl: () => { const d = $('#pop'); if (d) speakSyllables(d.dataset.core); },
   say: el => TTS.say(el.dataset.say, { rate: P().set.rate }),
   settings: () => readSettings(),
-  game: el => view('game', el.dataset.id)
+  game: el => view('game', el.dataset.id),
+  hideinstall: () => { DB.hideInstall = true; save(); rerender(); }
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
@@ -345,7 +392,7 @@ function pauseBreak() {
     <div class="ring" style="margin:0 auto 14px"><div id="pring">${ring(0, 30)}</div><div class="lbl" id="pleft">30</div></div>
     <button class="btn go block" id="pdone" disabled>Fertig! +2 🪙</button>
     <button class="btn ghost block" id="pskip" style="margin-top:6px">Überspringen</button></div>`, { mid: true });
-  TTS.say('Zeit für eine kleine Pause! ' + idea);
+  TTS.say('Zeit für eine kleine Pause! ' + idea, { quiet: true });
   const iv = setInterval(() => {
     left--; const pl = $('#pleft'); if (!pl) { clearInterval(iv); return; }
     pl.textContent = Math.max(0, left); $('#pring').innerHTML = ring(30 - left, 30);
@@ -358,7 +405,7 @@ function levelUp(lvl) {
   const li = levelInfo(P().stars);
   confetti(90); SFX.play('level');
   sheet(`<div class="result-e">🎉</div><h2 style="margin:6px 0">Level ${lvl}!</h2><p class="qbox">Du bist jetzt <b>${esc(li.title)}</b>.</p><button class="btn primary block" onclick="closeSheet()">Juhu!</button>`, { mid: true });
-  TTS.say(`Level ${lvl}! Du bist jetzt ${li.title}.`);
+  TTS.say(`Level ${lvl}! Du bist jetzt ${li.title}.`, { quiet: true });
 }
 
 // ---------- Ansichten ----------
@@ -394,7 +441,7 @@ VIEWS.onboard = (m) => {
       const p = newProfile(st.name.trim(), st.avatar, { font: st.font, size: st.size });
       DB.profiles[p.id] = p; DB.current = p.id; save(); applySettings();
       view('home'); confetti(50); SFX.play('win');
-      TTS.say(`Hallo ${p.name}! Schön, dass du da bist. Du bekommst 30 Münzen als Startgeschenk.`);
+      TTS.say(`Hallo ${p.name}! Schön, dass du da bist. Du bekommst 30 Münzen als Startgeschenk.`, { quiet: true });
       toast('🎁 Startgeschenk: 30 🪙');
     };
   };
@@ -420,8 +467,11 @@ VIEWS.home = (m) => {
     <div class="hello">${avatarHTML(p)}<div style="flex:1;min-width:0"><h1>Hallo, ${esc(p.name)}!</h1><div class="muted small">Level ${li.lvl} · ${esc(li.title)}</div><div class="lvlbar"><i style="width:${li.cur / li.need * 100}%"></i></div></div></div>
     <div class="stats" style="margin-bottom:14px"><span class="pill">⭐ ${p.stars}</span><span class="pill">🪙 ${p.coins}</span><span class="pill">🔥 ${plural(sn, 'Tag', 'Tage')}</span></div>
     <div class="card goal"><div class="ring">${ring(d.sec, p.cfg.goal * 60)}<div class="lbl"><div>${Math.min(mins, 99)}<small>von ${p.cfg.goal} Min.</small></div></div></div>
-      <div style="flex:1"><h3>${d.goal ? 'Tagesziel geschafft! 🎉' : 'Dein Tagesziel'}</h3><p class="muted small" style="margin:4px 0 8px">${d.goal ? 'Super gemacht! Jede Minute extra macht dich noch stärker.' : `Noch ${Math.max(1, p.cfg.goal - mins)} Min. lesen oder spielen.`}</p>
-      <div class="row" style="gap:6px">${week.map(w => `<div style="text-align:center;font-size:11px;color:var(--muted)"><div style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:14px;background:${w.ok ? 'var(--flame)' : 'var(--surface2)'};${w.t ? 'outline:2px solid var(--primary);outline-offset:1px' : ''}">${w.ok ? '🔥' : ''}</div>${w.l}</div>`).join('')}</div></div></div>
+      <div style="flex:1;min-width:0"><h3>${d.goal ? 'Tagesziel geschafft! 🎉' : 'Dein Tagesziel'}</h3><p class="muted small" style="margin:4px 0 8px">${d.goal ? 'Super gemacht! Jede Minute extra macht dich noch stärker.' : `Noch ${Math.max(1, p.cfg.goal - mins)} Min. lesen oder spielen.`}</p>
+      <div class="week">${week.map(w => `<div><div class="wd" style="background:${w.ok ? 'var(--flame)' : 'var(--surface2)'};${w.t ? 'outline:2px solid var(--primary);outline-offset:1px' : ''}">${w.ok ? '🔥' : ''}</div>${w.l}</div>`).join('')}</div></div></div>
+    ${installHint()}
+    <h2>Fächer</h2>
+    <div class="subjects home">${(window.SUBJECTS || []).map(x => `<button class="subj" data-act="go" data-v="library" data-arg="${x.id}"><span class="se">${x.e}</span><span>${x.n}</span></button>`).join('')}</div>
     <h2>${nt.again ? 'Nochmal lesen & schneller werden' : 'Weiterlesen'}</h2>
     <button class="hero" style="width:100%;text-align:left" data-act="text" data-id="${nt.t.id}"><span class="e">${nt.t.emoji}</span><div><h3>${esc(nt.t.title)}</h3><p>${plural(nt.t.pages.length, 'kurze Seite', 'kurze Seiten')} · ca. ${Math.max(2, Math.round(wordCount(nt.t) / 40))} Min.</p></div><span style="margin-left:auto;font-size:30px">▶</span></button>
     <h2>Abenteuerkarte: ${esc(SERIES.title)}</h2>
@@ -431,6 +481,12 @@ VIEWS.home = (m) => {
       <button class="card gcard" data-act="tab" data-v="collection"><span class="e ${p.egg && p.egg.sec >= p.egg.need ? 'egg wobble' : ''}">${p.egg ? '🥚' : '🛒'}</span><h3>${p.egg ? (p.egg.sec >= p.egg.need ? 'Dein Ei schlüpft!' : 'Dein Ei') : 'Lesewesen sammeln'}</h3><p>${p.egg ? (p.egg.sec >= p.egg.need ? 'Tippe hier, um es zu öffnen.' : `Noch ${Math.ceil((p.egg.need - p.egg.sec) / 60)} Min. lesen, dann schlüpft es.`) : `${p.creatures.length} von ${CREATURES.length} gesammelt. Hol dir ein Ei!`}</p></button>
     </div></div>`;
 };
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const STANDALONE = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+function installHint() {
+  if (!IS_IOS || STANDALONE || DB.hideInstall) return '';
+  return `<div class="card row" style="margin-top:14px;gap:12px;align-items:flex-start"><span style="font-size:30px">📲</span><div style="flex:1"><h3>Als App aufs iPhone</h3><p class="muted small" style="margin:4px 0 0">Tippe unten in Safari auf <b>Teilen</b> <span aria-hidden="true">⬆️</span> und dann auf <b>Zum Home-Bildschirm</b>. Dann startet Lesehelden wie eine echte App, im Vollbild und auch ohne Internet.</p></div><button class="iconbtn" style="width:36px;height:36px;font-size:16px;box-shadow:none;background:var(--surface2)" data-act="hideinstall" aria-label="Hinweis ausblenden">✕</button></div>`;
+}
 function mapSVG(p, ser) {
   const W = 680, H = 170, pts = ser.map((t, i) => [50 + i * (W - 100) / (ser.length - 1), i % 2 ? 50 : 120]);
   const path = pts.map((q, i) => (i ? 'L' : 'M') + q[0] + ' ' + q[1]).join(' ');
@@ -445,38 +501,57 @@ function mapSVG(p, ser) {
 }
 
 VIEWS.library = (m, f) => {
-  const p = P(); f = f || 'all';
-  const filters = [['all', 'Alle'], ['series', '📖 Abenteuer'], ['story', '😄 Geschichten'], ['fact', '🔬 Sachtexte'], ['own', '✏️ Eigene']];
-  let list = allTexts();
-  if (f === 'series') list = list.filter(t => t.series); else if (f === 'story') list = list.filter(t => t.type === 'story' && !t.series); else if (f !== 'all') list = list.filter(t => t.type === f);
+  const p = P(), subs = window.SUBJECTS || [];
+  const sub = subs.some(x => x.id === f) ? f : f ? 'deutsch' : (DB.lastSub || 'deutsch');
+  if (sub !== 'deutsch') f = 'all'; else f = f && f !== 'deutsch' ? f : 'all';
+  DB.lastSub = sub;
   const lv = ['', 'leicht', 'mittel', 'schwerer'];
-  m.innerHTML = `<div class="wrap"><h1>Bibliothek</h1><p class="muted">Kurze Texte in kleinen Häppchen. Tippe auf ein Wort, wenn du Hilfe brauchst.</p>
-    <div class="chips">${filters.map(x => `<button class="chip${x[0] === f ? ' on' : ''}" data-act="go" data-v="library" data-arg="${x[0]}">${x[1]}</button>`).join('')}</div>
-    <div class="stack" style="margin-top:6px">${list.length ? list.map(t => {
-      const st = p.texts[t.id] || {}, lock = isLocked(t, p), att = (st.att || []).length;
-      const best = att ? Math.max(...st.att.map(a => a.n ? a.q / a.n : 1)) : 0;
-      return `<button class="card tcard${lock ? ' locked' : ''}" data-act="text" data-id="${t.id}"><span class="e">${lock ? '🔒' : t.emoji}</span><div style="min-width:0;flex:1"><h3>${esc(t.title)}</h3>
-        <div class="meta"><span class="tag l${t.level || 1}">${lv[t.level || 1]}</span><span>${plural(t.pages.length, 'Seite', 'Seiten')}</span>${att ? `<span class="stars">${'★'.repeat(Math.round(best * 3))}${'☆'.repeat(3 - Math.round(best * 3))}</span><span>✓ ${att}× gelesen</span>` : ''}</div></div></button>`;
-    }).join('') : '<p class="muted center">Hier sind noch keine Texte. Eltern und Lehrkräfte können im Bereich „Ich“ eigene Texte hinzufügen.</p>'}</div></div>`;
+  const textCard = t => {
+    const st = p.texts[t.id] || {}, lock = isLocked(t, p), att = (st.att || []).length;
+    const best = att ? Math.max(...st.att.map(a => a.n ? a.q / a.n : 1)) : 0;
+    return `<button class="card tcard${lock ? ' locked' : ''}" data-act="text" data-id="${t.id}"><span class="e">${lock ? '🔒' : t.emoji}</span><div style="min-width:0;flex:1"><h3>${esc(t.title)}</h3>
+      <div class="meta"><span class="tag l${t.level || 1}">${lv[t.level || 1]}</span>${t.lang === 'en' ? '<span class="tag">🇬🇧 English</span>' : ''}<span>${plural(t.pages.length, 'Seite', 'Seiten')}</span>${att ? `<span class="stars">${'★'.repeat(Math.round(best * 3))}${'☆'.repeat(3 - Math.round(best * 3))}</span><span>✓ ${att}× gelesen</span>` : ''}</div></div></button>`;
+  };
+  const tabs = `<div class="subjects">${subs.map(x => `<button class="subj${x.id === sub ? ' on' : ''}" data-act="go" data-v="library" data-arg="${x.id}"><span class="se">${x.e}</span><span>${x.n}</span></button>`).join('')}</div>`;
+  let body = '';
+  if (sub === 'deutsch') {
+    const filters = [['all', 'Alle'], ['series', '📖 Abenteuer'], ['story', '😄 Geschichten'], ['fact', '🔬 Sachtexte'], ['own', '✏️ Eigene']];
+    let list = allTexts().filter(t => !t.subject || t.subject === 'deutsch');
+    if (f === 'series') list = list.filter(t => t.series); else if (f === 'story') list = list.filter(t => t.type === 'story' && !t.series); else if (f !== 'all') list = list.filter(t => t.type === f);
+    body = `<button class="card row" data-act="tab" data-v="games" style="width:100%;text-align:left;margin-bottom:14px"><span style="font-size:34px">🎮</span><div style="flex:1"><h3>Lese-Spiele</h3><div class="muted small">Blitzwörter, Silben-Baumeister, Stolpersätze und mehr</div></div><span style="font-size:22px">▶</span></button>
+      <div class="chips">${filters.map(x => `<button class="chip${x[0] === f ? ' on' : ''}" data-act="go" data-v="library" data-arg="${x[0]}">${x[1]}</button>`).join('')}</div>
+      <div class="stack" style="margin-top:6px">${list.length ? list.map(textCard).join('') : '<p class="muted center">Hier sind noch keine Texte. Eltern und Lehrkräfte können im Bereich „Ich“ eigene Texte hinzufügen.</p>'}</div>`;
+  } else {
+    const tps = TOPICS.filter(t => t.s === sub), texts = allTexts().filter(t => t.subject === sub);
+    body = `<h2 style="margin-top:6px">Übungen</h2><div class="grid2 wide3">${tps.map(t => { const st = (p.topics || {})[t.id]; const pct = st && st.total ? Math.round(st.right / st.total * 100) : null;
+      return `<button class="card gcard topic" data-act="topic" data-id="${t.id}"><span class="e">${t.e}</span><h3>${esc(t.n)}</h3><p>${esc(t.d)}</p><span class="row" style="gap:6px;margin-top:auto;flex-wrap:wrap"><span class="tag">${lvlName(st ? st.lvl : 1)}</span>${pct !== null ? `<span class="tag ${pct >= 80 ? 'l1' : pct >= 50 ? 'l2' : 'l3'}">${pct} % richtig</span>` : ''}</span></button>`; }).join('')}</div>
+      ${texts.length ? `<h2>Lesetexte</h2><div class="stack">${texts.map(textCard).join('')}</div>` : ''}`;
+  }
+  const cur = subs.find(x => x.id === sub);
+  m.innerHTML = `<div class="wrap"><h1>Lernen</h1><p class="muted" style="margin-bottom:10px">${esc(cur ? cur.d : '')}. Tippe auf ein Wort, wenn du Hilfe brauchst.</p>${tabs}${body}</div>`;
 };
 
 // Vor dem Lesen: schwierige Wörter aufwärmen
 VIEWS.intro = (m, id) => {
   const t = getText(id), p = P(), st = p.texts[id] || {};
-  const seen = new Set(), hard = [];
-  t.pages.forEach(pg => tokenize(pg).words.forEach(w => { const c = w.core; if (c && c.length >= 7 && silben(c).length >= 3 && !seen.has(c.toLowerCase())) { seen.add(c.toLowerCase()); hard.push(c); } }));
-  hard.sort((a, b) => silben(b).length - silben(a).length || b.length - a.length);
-  const warm = hard.slice(0, 5);
+  const seen = new Set(), hard = [], en = t.lang === 'en', G = window.EN_GLOSS || {};
+  t.pages.forEach(pg => tokenize(pg).words.forEach(w => { const c = w.core, lc = c.toLowerCase(); if (!c || seen.has(lc)) return;
+    if (en ? (c.length >= 4 && G[lc] && !/Name/.test(G[lc])) : (c.length >= 7 && silben(c).length >= 3)) { seen.add(lc); hard.push(c); } }));
+  hard.sort((a, b) => en ? b.length - a.length : silben(b).length - silben(a).length || b.length - a.length);
+  const warm = hard.slice(0, en ? 6 : 5);
+  const back = t.subject && t.subject !== 'deutsch' ? `data-act="go" data-v="library" data-arg="${t.subject}"` : 'data-act="tab" data-v="library"';
   const att = st.att || [], bestW = att.reduce((a, x) => Math.max(a, x.wpm || 0), 0);
-  m.innerHTML = `<div class="wrap"><div class="row"><button class="iconbtn" data-act="tab" data-v="library" aria-label="Zurück">←</button></div>
+  m.innerHTML = `<div class="wrap"><div class="row"><button class="iconbtn" ${back} aria-label="Zurück">←</button></div>
     <div class="center" style="margin:6px 0 10px"><div style="font-size:76px">${t.emoji}</div><h1>${esc(t.title)}</h1>
     <p class="muted">${plural(t.pages.length, 'kurze Seite', 'kurze Seiten')} · ${wordCount(t)} Wörter${att.length ? ` · schon ${att.length}× gelesen` : ''}</p>
     ${bestW ? `<p class="pill" style="display:inline-flex">⚡ Dein Rekord: ${bestW} Wörter pro Minute</p>` : ''}</div>
-    ${warm.length ? `<div class="card"><h3>🔥 Wörter-Aufwärmen</h3><p class="muted small" style="margin:4px 0 12px">Diese langen Wörter kommen gleich vor. Tippe sie an und lies sie Silbe für Silbe mit.</p>
+    ${warm.length && en ? `<div class="card"><h3>🔥 Words to know: Wörter-Aufwärmen</h3><p class="muted small" style="margin:4px 0 12px">Diese englischen Wörter kommen gleich vor. Tippe sie an, hör sie dir an und sprich sie nach.</p>
+      <div class="stack">${warm.map(w => `<button class="answer warm" data-w="${esc(w)}" data-en="1"><span><b lang="en">${esc(w)}</b> <span class="muted">= ${esc(G[w.toLowerCase()])}</span></span><span class="spk">🔊</span></button>`).join('')}</div></div>` : ''}
+    ${warm.length && !en ? `<div class="card"><h3>🔥 Wörter-Aufwärmen</h3><p class="muted small" style="margin:4px 0 12px">Diese langen Wörter kommen gleich vor. Tippe sie an und lies sie Silbe für Silbe mit.</p>
       <div class="stack ${sylClass()}">${warm.map(w => `<button class="answer warm" data-w="${esc(w)}"><span>${sylHTML(w).html.replace(/<\/span><span/g, '</span><span class="dot muted">·</span><span')}</span><span class="spk">🔊</span></button>`).join('')}</div></div>` : ''}
     <button class="btn go big block" id="go" style="margin-top:18px">${att.length ? 'Nochmal lesen ⚡' : "Los geht's! 📖"}</button>
     ${att.length ? '<p class="muted small center">Wiederholtes Lesen macht dich flüssiger. Versuch, deinen Rekord zu knacken!</p>' : ''}</div>`;
-  $$('.warm', m).forEach(b => b.onclick = () => { speakSyllables(b.dataset.w); if (!b.classList.contains('right')) { b.classList.add('right'); SFX.play('tap'); } });
+  $$('.warm', m).forEach(b => b.onclick = () => { if (b.dataset.en) TTS.say(b.dataset.w, { lang: 'en', rate: .8 }); else speakSyllables(b.dataset.w); if (!b.classList.contains('right')) { b.classList.add('right'); SFX.play('tap'); } });
   $('#go', m).onclick = () => startReading(id);
 };
 
@@ -494,8 +569,10 @@ VIEWS.reader = (m) => {
   const micOK = p.cfg.mic && SR;
   m.innerHTML = `<div class="wrap">
     <div class="reader-top"><button class="iconbtn" id="close" aria-label="Schließen">✕</button><div class="progress"><i style="width:${(R.page + 1) / t.pages.length * 100}%"></i></div><span class="pill">${R.page + 1}/${t.pages.length}</span><button class="iconbtn" data-act="settings" aria-label="Leseeinstellungen">Aa</button></div>
-    <div class="page ${sylClass()}${p.set.focus ? ' focus' : ''}${p.set.bg === 'dark' ? ' dark' : ''}" id="page" lang="de">${wordsHTML(tok)}</div>
-    <div class="echo-hint" id="hint"></div>
+    <div class="page ${sylClass()}${p.set.focus ? ' focus' : ''}${p.set.bg === 'dark' ? ' dark' : ''}" id="page" lang="${t.lang || 'de'}">${wordsHTML(tok, t.lang)}</div>
+  </div>`;
+  const dock = $('#dock'); dock.hidden = false;
+  dock.innerHTML = `<div class="wrap"><div class="echo-hint" id="hint"></div>
     <div class="toolbar">
       <button class="tool" id="tRead"><span class="ti">🔊</span>Vorlesen</button>
       <button class="tool" id="tEcho"><span class="ti">🦜</span>Nachlesen</button>
@@ -514,7 +591,7 @@ VIEWS.reader = (m) => {
     const w = e.target.closest('.w'); if (!w) return;
     const i = +w.dataset.i, s = +w.dataset.s;
     if (p.set.focus && s !== R.sent && !R.mode) { R.sent = s; setSentence(s); SFX.play('tap'); return; }
-    if (!R.mode) wordPop(w, tok.words[i].core);
+    if (!R.mode) wordPop(w, tok.words[i].core, t.lang);
   });
   // Wischen zum Blättern
   let sx = null, sy0 = null;
@@ -525,18 +602,18 @@ VIEWS.reader = (m) => {
   }, { passive: true });
 
   $('#close', m).onclick = () => { stopModes(); sheet(`<h2 style="margin-top:0">Lesen beenden?</h2><p class="muted">Dein Fortschritt bei diesem Text geht verloren. Gesammelte Lesezeit bleibt dir.</p><div class="nav"><button class="btn" onclick="closeSheet()">Weiterlesen</button><button class="btn orange" id="quit">Beenden</button></div>`, { mid: true }); $('#quit').onclick = () => { closeSheet(); R = null; view('library'); }; };
-  $('#prev', m).onclick = () => { stopModes(); R.page--; R.sent = 0; R.pageStart = Date.now(); rerender(); };
-  $('#next', m).onclick = () => {
+  $('#prev').onclick = () => { stopModes(); R.page--; R.sent = 0; R.pageStart = Date.now(); rerender(); };
+  $('#next').onclick = () => {
     stopModes(); countPage();
     if (last) { finishReading(); return; }
     R.page++; R.sent = 0; R.pageStart = Date.now(); SFX.play('tap'); rerender();
   };
-  $('#tRead', m).onclick = () => { if (R.mode === 'read') { stopModes(); return; } stopModes(); readAloud(); };
-  $('#tEcho', m).onclick = () => { if (R.mode === 'echo') { stopModes(); return; } stopModes(); echo(0); };
-  $('#tPace', m).onclick = () => { if (R.mode === 'pace') { stopModes(); return; } stopModes(); pacer(); };
-  $('#tFocus', m).onclick = () => { p.set.focus = !p.set.focus; save(); stopModes(); rerender(); };
-  $('#tSyl', m).onclick = () => { p.set.syl = { color: 'arc', arc: 'off', off: 'color' }[p.set.syl]; save(); stopModes(); rerender(); };
-  if (micOK) $('#tMic', m).onclick = () => { if (R.mode === 'mic') { stopModes(); return; } stopModes(); micStart(); };
+  $('#tRead').onclick = () => { if (R.mode === 'read') { stopModes(); return; } stopModes(); readAloud(); };
+  $('#tEcho').onclick = () => { if (R.mode === 'echo') { stopModes(); return; } stopModes(); echo(0); };
+  $('#tPace').onclick = () => { if (R.mode === 'pace') { stopModes(); return; } stopModes(); pacer(); };
+  $('#tFocus').onclick = () => { p.set.focus = !p.set.focus; save(); stopModes(); rerender(); };
+  $('#tSyl').onclick = () => { p.set.syl = { color: 'arc', arc: 'off', off: 'color' }[p.set.syl]; save(); stopModes(); rerender(); };
+  if (micOK) $('#tMic').onclick = () => { if (R.mode === 'mic') { stopModes(); return; } stopModes(); micStart(); };
   showFocusNav();
   const key = e => { if (e.target.closest('input,textarea,select')) return; if (e.key === 'ArrowRight') $('#next').click(); if (e.key === 'ArrowLeft' && R.page > 0) $('#prev').click(); };
   addEventListener('keydown', key);
@@ -570,7 +647,7 @@ function readAloud(from = 0) {
     if (s >= tok.sentences.length) { stopModes(); hint('Jetzt lies die Seite selbst einmal laut! 💪'); return; }
     if (P().set.focus) { R.sent = s; setSentence(s); }
     const idx = tok.sentences[s];
-    TTS.say(sentenceText(tok, s), { onword: k => hlWord(idx[Math.min(k, idx.length - 1)]), onend: () => setTimeout(() => go(s + 1), 250) });
+    TTS.say(sentenceText(tok, s), { lang: R.t.lang, onword: k => hlWord(idx[Math.min(k, idx.length - 1)]), onend: () => setTimeout(() => go(s + 1), 250) });
   };
   go(from);
 }
@@ -580,7 +657,7 @@ function echo(s) {
   $('#page').classList.add('focus'); R.sent = s; setSentence(s);
   const idx = tok.sentences[s];
   hint('🔊 Hör zu …');
-  TTS.say(sentenceText(tok, s), {
+  TTS.say(sentenceText(tok, s), { lang: R.t.lang,
     onword: k => hlWord(idx[Math.min(k, idx.length - 1)]),
     onend: () => {
       if (R.mode !== 'echo') return;
@@ -613,7 +690,7 @@ function pacer() {
 // Mikrofon: Das Kind liest laut, erkannte Wörter werden grün.
 function micStart() {
   let rec; try { rec = new SR(); } catch (e) { toast('Spracherkennung ist hier nicht verfügbar.'); return; }
-  rec.lang = 'de-DE'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+  rec.lang = R.t.lang === 'en' ? 'en-GB' : 'de-DE'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
   R.mode = 'mic'; setTool('tMic'); R.mic = { rec, on: true, p: R.mic ? R.mic.p : 0, p0: 0 };
   R.mic.p0 = R.mic.p;
   hint('👂 Ich höre zu! Lies die Seite laut vor.');
@@ -672,11 +749,17 @@ VIEWS.quiz = (m) => {
   if (!R || !R.quiz) { view('home'); return; }
   const t = R.t, Q = R.quiz, q = t.questions[Q.order[Q.i]];
   const answers = Q.cur && Q.cur.i === Q.i ? Q.cur.a : shuffle(q.a.map((a, k) => ({ a, k })));
-  Q.cur = { i: Q.i, a: answers, first: true };
+  Q.cur = { i: Q.i, a: answers, first: true, tries: 0 };
+  if (Q.i === 0) { FB.reset(); Q.wrongQ = []; }
   m.innerHTML = `<div class="wrap"><div class="reader-top"><span class="pill">🧠 Frage ${Q.i + 1} von ${t.questions.length}</span><div class="progress"><i style="width:${Q.i / t.questions.length * 100}%;background:var(--primary)"></i></div></div>
     <div class="page ${sylClass()}${P().set.bg === 'dark' ? ' dark' : ''}" style="min-height:0" id="qtext">${textHTML(q.q)}</div>
-    <div class="row" style="justify-content:center;margin:10px 0 14px"><button class="btn sm" id="qsay">🔊 Frage vorlesen</button><button class="btn sm" id="look">📖 Im Text nachsehen</button></div>
-    <div class="stack ${sylClass()}" id="ans">${answers.map((x, j) => `<button class="answer" data-k="${x.k}"><span>${textHTML(x.a)}</span><span class="spk" data-j="${j}" aria-label="Antwort vorlesen">🔊</span></button>`).join('')}</div></div>`;
+    <div class="row" style="justify-content:center;margin:10px 0 10px"><button class="btn sm" id="qsay">🔊 Frage vorlesen</button><button class="btn sm" id="look">📖 Im Text nachsehen</button></div>
+    ${buddyHTML(Q.i === 0 ? 'Jetzt zeig, was du verstanden hast!' : 'Lies die Frage in Ruhe.')}
+    <div class="stack ${sylClass()}" id="ans">${answers.map((x, j) => `<button class="answer" data-k="${x.k}"><span>${textHTML(x.a)}</span><span class="spk" data-j="${j}" aria-label="Antwort vorlesen">🔊</span></button>`).join('')}</div>
+    <button class="btn primary big block" id="qnext" hidden style="margin-top:14px">${Q.i + 1 >= t.questions.length ? 'Fertig! 🎉' : 'Nächste Frage ▶'}</button></div>`;
+  const goNext = () => { TTS.stop(); Q.i++; Q.cur = null; if (Q.i >= t.questions.length) view('result'); else rerender(); };
+  $('#qnext', m).onclick = goNext;
+  if (P().cfg.autoRead) setTimeout(() => { if (CUR === 'quiz') TTS.say(q.q, { quiet: true }); }, 300);
   $('#qsay', m).onclick = () => TTS.say(q.q);
   $('#qtext', m).onclick = e => { const w = e.target.closest('.w'); if (w) wordPop(w, w.textContent.replace(/[^\p{L}\d-]/gu, '')); };
   $('#look', m).onclick = () => {
@@ -686,16 +769,25 @@ VIEWS.quiz = (m) => {
   };
   $$('.answer', m).forEach(b => b.onclick = e => {
     if (e.target.closest('.spk')) { TTS.say(answers[+e.target.closest('.spk').dataset.j].a); return; }
-    if (b.classList.contains('right') || b.classList.contains('wrong')) return;
+    if (Q.cur.done || b.classList.contains('right') || b.classList.contains('wrong')) return;
     const r = b.getBoundingClientRect();
     if (+b.dataset.k === 0) {
-      b.classList.add('right'); SFX.play('ok');
+      b.classList.add('right'); SFX.play('ok'); Q.cur.done = true;
       if (Q.cur.first) { Q.correct++; floaty('+3 ⭐', r.right - 60, r.top); }
-      $$('.answer', m).forEach(x => x.disabled = true);
-      setTimeout(() => { Q.i++; Q.cur = null; if (Q.i >= t.questions.length) view('result'); else rerender(); }, 1100);
+      $$('.answer', m).forEach(x => { if (x !== b) x.classList.add('dim'); });
+      const msg = FB.right(Q.cur.first);
+      const qi = Q.i;
+      buddy(msg, 'ok', { then: () => { if (!Q.cur || Q.cur.i !== qi || !Q.cur.first) return; setTimeout(() => { if (CUR === 'quiz' && Q.cur && Q.cur.i === qi && Q.cur.done) goNext(); }, 500); } });
+      $('#qnext', m).hidden = false;
     } else {
-      b.classList.add('wrong'); SFX.play('bad'); Q.cur.first = false;
-      toast(pick(['Fast! Versuch es nochmal.', 'Nicht ganz. Schau nochmal im Text nach.', 'Probier eine andere Antwort.']));
+      b.classList.add('wrong'); SFX.play('bad'); Q.cur.first = false; Q.cur.tries++;
+      if (Q.cur.tries >= 2) {
+        Q.cur.done = true; Q.wrongQ.push(q.q);
+        const c = $$('.answer', m).find(x => +x.dataset.k === 0); if (c) c.classList.add('right');
+        $$('.answer', m).forEach(x => { if (x !== c) x.classList.add('dim'); });
+        buddy('Schau mal, das ist die richtige Antwort: ' + q.a[0] + '. Lies die Stelle im Text ruhig noch einmal nach.', 'bad');
+        $('#qnext', m).hidden = false;
+      } else buddy(FB.wrong() + ' Tipp: Tippe auf „Im Text nachsehen“. Dort steht die Antwort.', 'bad');
     }
   });
 };
@@ -716,17 +808,31 @@ VIEWS.result = (m) => {
   if (faster) p.flags.faster = true;
   day(p).texts++;
   if (!R.rewarded) { R.rewarded = true; award(stars, coins); } else { stars = 0; coins = 0; }
-  const msg = skimmed ? 'Das ging aber schnell! Lies beim nächsten Mal jede Seite in Ruhe, dann gibt es mehr Sterne.' : perfect ? 'Alles richtig verstanden! Du bist ein echtes Lese-Ass.' : cq >= nq / 2 ? 'Toll gelesen! Du wirst immer besser.' : 'Gut, dass du drangeblieben bist! Beim nächsten Mal klappt es noch besser.';
+  const msg = skimmed ? 'Das ging aber schnell!' : perfect ? 'Alles richtig verstanden! Du bist ein echtes Lese-Ass.' : cq >= nq / 2 ? 'Toll gelesen! Du wirst immer besser.' : 'Gut, dass du drangeblieben bist!';
+  const good = [], better = [], pages = t.pages.length;
+  if (!skimmed) good.push(`Du hast alle ${pages} Seiten von „${t.title}“ gelesen.`);
+  if (perfect) good.push('Du hast alle Fragen beim ersten Versuch richtig beantwortet. Du hast den Text super verstanden!');
+  else if (nq && cq) good.push(`${cq} von ${nq} Fragen hast du beim ersten Versuch richtig beantwortet.`);
+  if (faster) good.push(`Du liest jetzt ${wpm - lastW.wpm} Wörter pro Minute schneller als beim letzten Mal.`);
+  if (R.micPages) good.push(`Du hast ${plural(R.micPages, 'Seite', 'Seiten')} laut ins Mikrofon gelesen.`);
+  if (R.counted.size >= pages / 2 && !skimmed) good.push('Du hast die meisten Seiten selbst gelesen. Genau so wirst du flüssiger!');
+  if (!good.length) good.push('Du hast den Text bis zum Ende geschafft.');
+  if (skimmed) better.push('Lies jede Seite in Ruhe und Wort für Wort. Dann verstehst du mehr und bekommst mehr Sterne.');
+  if (nq && cq < nq) better.push('Lies die Fragen ganz genau und schau im Text nach. Die Antwort steht fast immer im Text.');
+  if (R.heard.size >= pages && !skimmed) better.push('Versuch beim nächsten Mal, ein paar Seiten selbst laut zu lesen, bevor du sie dir vorlesen lässt.');
+  if (wpm && lastW && !faster) better.push('Lies den Text noch einmal. Mit jedem Mal wirst du flüssiger.');
+  if (!lastW && wpm) better.push('Lies den Text an einem anderen Tag noch einmal und schau, ob du schneller wirst.');
   m.innerHTML = `<div class="wrap center"><div class="result-e">${perfect ? '🏆' : '🎉'}</div><h1>Geschafft!</h1><p class="qbox" style="margin:8px 0">${esc(msg)}</p>
     <div class="reward"><span class="pill">⭐ +${stars}</span><span class="pill">🪙 +${coins}</span>${nq ? `<span class="pill">🧠 ${cq}/${nq}</span>` : ''}</div>
     ${wpm ? `<div class="card" style="text-align:left"><h3>⚡ Dein Lesetempo</h3><p style="margin:6px 0 0;font-size:20px"><b>${wpm}</b> Wörter pro Minute</p>
       ${lastW ? `<p class="muted" style="margin:4px 0 0">${faster ? `Letztes Mal waren es ${lastW.wpm}. Du bist <b style="color:var(--ok)">${wpm - lastW.wpm} schneller</b> geworden! 🚀` : `Letztes Mal waren es ${lastW.wpm}. Lies den Text nochmal, dann wirst du flüssiger!`}</p>` : '<p class="muted small" style="margin:4px 0 0">Lies den Text an einem anderen Tag nochmal. Du wirst sehen, wie du schneller wirst!</p>'}
       ${prevBest && wpm > prevBest ? '<p style="margin:6px 0 0;font-weight:600;color:var(--primary)">🏅 Neuer Rekord!</p>' : ''}</div>` : ''}
+    <div style="text-align:left;margin-top:12px">${fbCardHTML(good, better)}</div>
     <div class="stack" style="margin-top:18px"><button class="btn go big block" id="again">🔁 Nochmal lesen und schneller werden</button><button class="btn primary block" id="nextT">📖 Nächster Text</button><button class="btn block" data-act="tab" data-v="home">🏠 Zur Startseite</button></div></div>`;
   confetti(perfect ? 90 : 50); SFX.play('win');
-  TTS.say(msg.replace(/!.*/, '!'));
+  speakFb(msg, good, better);
   $('#again', m).onclick = () => startReading(t.id);
-  $('#nextT', m).onclick = () => { R = null; view('intro', nextText(p).t.id); };
+  $('#nextT', m).onclick = () => { const sub = t.subject && t.subject !== 'deutsch' ? t.subject : null; R = null; if (sub) view('library', sub); else view('intro', nextText(p).t.id); };
   save();
 };
 
@@ -752,7 +858,14 @@ VIEWS.game = (m, id) => {
 };
 function gameHead(g, extra = '') { return `<div class="reader-top"><button class="iconbtn" id="gq" aria-label="Beenden">✕</button><span class="pill">${g.e} ${g.n}</span><span class="spacer"></span>${extra}</div>`; }
 function bindQuit(m) { const b = $('#gq', m); if (b) b.onclick = () => view('games'); }
-function gameEnd(g, score, max, note = '') {
+const GAME_TIPS = {
+  blitz: 'Schau genau auf den Anfang und das Ende des Wortes. Dort unterscheiden sich die Wörter meistens.',
+  silben: 'Sprich das Wort langsam und klatsche dabei die Silben. Welche Silbe hörst du zuerst?',
+  stolper: 'Lies den Satz ganz langsam bis zum Ende. Frag dich bei jedem Wort: Passt das hier hinein?',
+  wahr: 'Lies jeden Satz bis zum Punkt, bevor du entscheidest. Genau lesen ist wichtiger als schnell sein.',
+  trenner: 'Lies die Buchstaben halblaut vor. Sobald du ein Wort erkennst, setze einen Strich.'
+};
+function gameEnd(g, score, max, note = '', extra = {}) {
   const p = P(), s = p.games[g.id] = p.games[g.id] || { plays: 0, best: 0 };
   s.plays++; const rec = score > (s.best || 0); s.best = Math.max(s.best || 0, score); day(p).games++;
   const f = max ? score / max : 0;
@@ -761,11 +874,22 @@ function gameEnd(g, score, max, note = '') {
   if (daily) { coins *= 2; day(p).daily = true; }
   award(stars, coins);
   const m = $('#main');
+  const good = [], better = [];
+  good.push(max ? `Du hast ${score} von ${max} Punkten geschafft.` : `Du hast ${score} Punkte geschafft.`);
+  if (rec && s.plays > 1) good.push('Das ist dein neuer Rekord!');
+  if (extra.good) good.push(...extra.good);
+  if (f >= .9) good.push('Fast alles richtig. Super konzentriert!');
+  if (extra.better) better.push(...extra.better);
+  if (f < .8) better.push(GAME_TIPS[g.id]);
+  if (f >= .8 && !extra.better) better.push('Spiel noch eine Runde und versuch, deinen Rekord zu knacken!');
+  const head = f >= .8 ? 'Wahnsinn!' : f >= .5 ? 'Super gemacht!' : 'Gut geübt!';
   m.innerHTML = `<div class="wrap center"><div class="result-e">${f >= .8 ? '🏆' : f >= .5 ? '🎉' : '💪'}</div><h1>${f >= .8 ? 'Wahnsinn!' : f >= .5 ? 'Super gemacht!' : 'Gut geübt!'}</h1>
     <p class="score">${score} ${max ? 'von ' + max : 'Punkte'}</p>${note ? `<p class="muted">${note}</p>` : ''}${rec && s.plays > 1 ? '<p style="font-weight:600;color:var(--primary)">🏅 Neuer Rekord!</p>' : ''}
     <div class="reward"><span class="pill">⭐ +${stars}</span><span class="pill">🪙 +${coins}${daily ? ' (Spiel des Tages!)' : ''}</span></div>
+    <div style="text-align:left">${fbCardHTML(good, better)}</div>
     <div class="stack" style="margin-top:14px"><button class="btn go big block" id="again">🔁 Nochmal spielen</button><button class="btn block" data-act="tab" data-v="games">🎮 Andere Spiele</button></div></div>`;
   confetti(f >= .5 ? 50 : 20); SFX.play('win');
+  speakFb(head, good, better);
   $('#again', m).onclick = () => GAMEPLAY[g.id](m, g);
   save();
 }
@@ -955,7 +1079,7 @@ function hatch() {
   else c = pick(CREATURES);
   p.egg = null; save(); confetti(80); SFX.play('level');
   sheet(`<div class="hatch">${c.e}</div><h2 style="margin:4px 0">${esc(c.n)} ist geschlüpft!</h2><p class="muted">${['', 'Ein neues Lesewesen für deine Sammlung.', 'Wow, ein seltenes Lesewesen!', 'Unglaublich, ein sehr seltenes Lesewesen!'][c.r]}</p><button class="btn primary block" id="hok">Super!</button>`, { mid: true });
-  TTS.say(`${c.n} ist geschlüpft!`);
+  TTS.say(`${c.n} ist geschlüpft!`, { quiet: true });
   $('#hok').onclick = () => { closeSheet(); rerender(); checkBadges(); };
 }
 
@@ -1001,6 +1125,7 @@ function readSettings() {
     <div class="field"><span class="lbl">Hintergrund</span><div class="swatches">${Object.entries(BGS).map(([k, c]) => `<button class="sw${s.bg === k ? ' on' : ''}" data-bg="${k}" style="background:${c}" aria-label="${k}"></button>`).join('')}</div></div>
     <div class="field"><label for="r5">Vorlese-Tempo</label><input id="r5" type="range" min="0.5" max="1.2" step="0.05" value="${s.rate}"></div>
     ${TTS.voices.length > 1 ? `<div class="field"><label for="vc">Stimme</label><select id="vc" class="inp">${TTS.voices.map(v => `<option value="${esc(v.voiceURI)}" ${TTS.voice() === v ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>` : ''}
+    ${TTS.en.length > 1 ? `<div class="field"><label for="vcen">Englische Stimme</label><select id="vcen" class="inp">${TTS.en.map(v => `<option value="${esc(v.voiceURI)}" ${TTS.voice('en') === v ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select></div>` : ''}
     ${TTS.ok() ? '' : '<p class="muted small">Dieser Browser kann leider nicht vorlesen.</p>'}
     <button class="btn block" id="ttest">🔊 Probe hören</button><button class="btn primary block" id="sdone" style="margin-top:10px">Fertig</button>`;
   const sh = sheet(html(), { onclose: () => { if (CUR === 'reader' || CUR === 'quiz') rerender(); } });
@@ -1013,6 +1138,7 @@ function readSettings() {
     $$('[data-bg]', sh).forEach(b => b.onclick = () => { s.bg = b.dataset.bg; up(); });
     [['r1', 'size'], ['r2', 'ls'], ['r3', 'ws'], ['r4', 'lh'], ['r5', 'rate']].forEach(([id, k]) => { $('#' + id, sh).oninput = e => { s[k] = +e.target.value; save(); applySettings(); }; });
     const vc = $('#vc', sh); if (vc) vc.onchange = () => { s.voice = vc.value; save(); };
+    const vcen = $('#vcen', sh); if (vcen) vcen.onchange = () => { s.voiceEn = vcen.value; save(); TTS.say('Hello! Let us read together.', { lang: 'en' }); };
     $('#ttest', sh).onclick = () => TTS.say('Der Rabe Kolja fliegt zur Bücherei.');
   };
   bind();
@@ -1044,10 +1170,14 @@ VIEWS.parent = (m) => {
       <p class="muted small">Grün = Tagesziel erreicht. Gesamt: ${fmtMin(totalSec(p))} · ${doneCount(p)} Texte · Quiz: ${qn ? Math.round(qq / qn * 100) + ' % richtig' : 'noch keine Fragen'}</p></div>
     <div class="card" style="margin-top:12px;overflow-x:auto"><h3>Lesetempo pro Text</h3><p class="muted small">Wörter pro Minute auf den Seiten, die das Kind selbst gelesen hat (ohne Vorlesen). Am aussagekräftigsten, wenn das Kind laut liest. Steigt der Wert beim wiederholten Lesen, wird das Lesen flüssiger.</p>
       ${rows ? `<table class="t"><tr><th>Text</th><th>Mal</th><th>Erstes</th><th>Letztes</th><th>Quiz</th></tr>${rows}</table>` : '<p class="muted">Noch keine Texte gelesen.</p>'}</div>
+    <div class="card" style="margin-top:12px;overflow-x:auto"><h3>Übungen in den Fächern</h3><p class="muted small">Anteil der Aufgaben, die beim ersten Versuch richtig gelöst wurden. Die Stufe passt sich automatisch an.</p>
+      ${(() => { const r = TOPICS.filter(t => p.topics && p.topics[t.id] && p.topics[t.id].plays).map(t => { const st = p.topics[t.id]; return `<tr><td>${t.e} ${esc(t.n)}</td><td class="n">${st.plays}</td><td class="n">${lvlName(st.lvl).replace('Stufe ', '')}</td><td class="n">${st.total ? Math.round(st.right / st.total * 100) + ' %' : '–'}</td></tr>`; }).join(''); return r ? `<table class="t"><tr><th>Thema</th><th>Runden</th><th>Stufe</th><th>Richtig</th></tr>${r}</table>` : '<p class="muted">Noch keine Übungen gemacht.</p>'; })()}</div>
     <h2>Einstellungen für ${esc(p.name)}</h2>
     <div class="card"><div class="field" style="margin-top:0"><span class="lbl">Tagesziel</span><div class="seg">${[5, 10, 15, 20].map(v => `<button data-goal="${v}" class="${c.goal === v ? 'on' : ''}">${v} Min.</button>`).join('')}</div></div>
       <div class="field"><span class="lbl">Bewegungspause nach</span><div class="seg">${[[0, 'aus'], [8, '8 Min.'], [10, '10 Min.'], [15, '15 Min.']].map(v => `<button data-pause="${v[0]}" class="${c.pause === v[0] ? 'on' : ''}">${v[1]}</button>`).join('')}</div></div>
       ${sw('swMic', c.mic, 'Mikrofon-Modus „Ich lese“', SR ? 'Das Kind liest laut vor, erkannte Wörter werden grün markiert. Hinweis: Die Spracherkennung des Browsers schickt die Audiodaten an den Anbieter des Browsers (z. B. Google oder Apple). Nur mit Einverständnis der Eltern einschalten.' : 'Dieser Browser unterstützt keine Spracherkennung (am besten klappt es mit Chrome oder Safari).')}
+      ${sw('swFb', c.fbVoice !== false, 'Lob und Tipps vorlesen', 'Der Lese-Begleiter sagt laut, was gut geklappt hat und was das Kind noch besser machen kann.')}
+      ${sw('swAuto', !!c.autoRead, 'Aufgaben automatisch vorlesen', 'Fragen und Aufgaben werden sofort vorgelesen. Zum Lesetraining besser aus: Dann liest das Kind zuerst selbst und kann bei Bedarf auf 🔊 tippen.')}
       ${sw('swSound', p.set.sound, 'Töne', 'Kurze Klänge bei richtigen Antworten und Belohnungen.')}</div>
     <h2>Eigene Texte</h2>
     <div class="card"><p class="muted small" style="margin-top:0">Fügen Sie eigene Texte hinzu, zum Beispiel aus dem Unterricht. Die App teilt sie automatisch in kurze Seiten und zeigt die Silben. Die Texte stehen allen Profilen auf diesem Gerät zur Verfügung.</p>
@@ -1070,6 +1200,8 @@ VIEWS.parent = (m) => {
   $$('[data-pause]', m).forEach(b => b.onclick = () => { c.pause = +b.dataset.pause; sessionSec = 0; save(); rerender(); });
   $('#swMic', m).onclick = () => { if (!SR) { toast('Dieser Browser unterstützt keine Spracherkennung.'); return; } c.mic = !c.mic; save(); rerender(); };
   $('#swSound', m).onclick = () => { p.set.sound = !p.set.sound; save(); rerender(); };
+  $('#swFb', m).onclick = () => { c.fbVoice = c.fbVoice === false; save(); rerender(); };
+  $('#swAuto', m).onclick = () => { c.autoRead = !c.autoRead; save(); rerender(); };
   $$('[data-del]', m).forEach(b => b.onclick = () => { const t = DB.custom.find(x => x.id === b.dataset.del); if (t && confirm(`„${t.title}“ löschen?`)) { DB.custom = DB.custom.filter(x => x !== t); save(); rerender(); } });
   $('#addT', m).onclick = addTextSheet;
   $('#exp', m).onclick = () => {
@@ -1124,4 +1256,4 @@ function boot() {
   setTimeout(checkBadges, 1500);
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); TTS.stop(); } });
-boot();
+addEventListener('DOMContentLoaded', boot);
