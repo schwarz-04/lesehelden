@@ -31,7 +31,9 @@ Lern- und Lesetraining als Web-App (PWA) für Kinder der 5. Klasse (Gymnasium) m
 - Für Eltern abschaltbar: „Lob und Tipps vorlesen“ und „Aufgaben automatisch vorlesen“
 
 **🧙 Zauberlehrling** (Unterordner `zauberlehrling/`, im Bereich „Lernen → Mathe“ verlinkt)
-- Eigenes Lernabenteuer zu den Rechengesetzen: Der Zahlenkristall im Zauberturm ist zersprungen, und der Zauberlehrling sammelt in 8 Kapiteln die Splitter wieder ein
+- **Zauberschule mit Fächern:** Beim Öffnen erscheint ein Fächer-Menü. Jedes Fach ist ein eigener Turm mit eigener Geschichte. Name, Kristalle, Rang und Garderobe gelten für alle Fächer. Mathe (Rechengesetze) ist fertig, Englisch, Deutsch und Natur und Technik sind als „bald verfügbar“ vorbereitet (`zauberlehrling/subjects.js`)
+- **Sprachausgabe:** wählt automatisch die natürlichste Stimme des Geräts (Premium-, Erweitert- und Natural-Stimmen zuerst, Roboter- und Effektstimmen nie), Sätze mit kurzen Atempausen. In den Einstellungen gibt es eine Stimmen-Auswahl mit Probehören und eine Anleitung, wie man auf iPhone, Mac, Windows und Android bessere Stimmen lädt
+- Mathe: Lernabenteuer zu den Rechengesetzen: Der Zahlenkristall im Zauberturm ist zersprungen, und der Zauberlehrling sammelt in 8 Kapiteln die Splitter wieder ein
 - Kapitel: Tauschzauber (Kommutativgesetz), Klammerzauber (Assoziativgesetz), Zahlenfreunde (glatte Zahlen finden), Zauberkessel (geschickt umstellen), wanderndes Minus (Plus- und Minusglieder), Vorzeichen (ganze Zahlen, Differenz als Summe), Malzauber (Gesetze der Multiplikation), Meisterprüfung
 - Jedes Kapitel: 📜 Lernen (Geschichte, Erklärkarten, „Ausrechnen und vergleichen“, Beispiel Schritt für Schritt), ✨ Üben (8 Aufgaben, 3 Stufen, passt sich an), ⚔️ Prüfung gegen einen Wächter (ab ★★ beim Üben)
 - **Zauberkessel:** Das Kind tippt zwei Zahlen an, die gut zusammenpassen. Die App schreibt den Rechenweg wie im Heft mit (Tauschen = Kommutativgesetz, Klammer = Assoziativgesetz) und lässt die Klammer ausrechnen. Ungeschickte Paare werden erklärt („… ist keine glatte Zahl“)
@@ -76,6 +78,6 @@ Alle Daten bleiben lokal im Browser (localStorage). Es gibt kein Konto und keine
 - `silben.js`: regelbasierte deutsche Silbentrennung
 - `content.js`: Texte, Fragen und Spielmaterial. Neue Texte hier im gleichen Format ergänzen
 - `sw.js`, `manifest.webmanifest`, `icon-*.png`: Offline-Funktion und App-Symbol
-- `zauberlehrling/`: das Rechengesetze-Abenteuer (`story.js`: Geschichte, Erklärungen und Aufgaben-Generatoren, `app.js`: App, eigene `sw.js` und Icons)
+- `zauberlehrling/`: die Zauberschule (`subjects.js`: Fächer, `story.js`: Mathe-Geschichte, Erklärungen und Aufgaben-Generatoren, `app.js`: App, eigene `sw.js` und Icons). Ein neues Fach bekommt eigene Kapitel im Format von `CHAPTERS` mit eindeutigen Kapitel-IDs und wird in `subjects.js` auf `ready: true` gesetzt
 
 Nach Änderungen an Dateien die Versionsnummer `?v=` in `index.html` und `sw.js` sowie den Cache-Namen in `sw.js` erhöhen, damit installierte Apps die neue Version laden. Für den Zauberlehrling gilt dasselbe in `zauberlehrling/`.

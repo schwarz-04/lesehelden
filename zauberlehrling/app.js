@@ -2,15 +2,25 @@
 'use strict';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const CH = window.CHAPTERS;
+// Aktuelles Fach und seine Kapitel
+const SUBJECTS = window.SUBJECTS;
+let SUBJ = SUBJECTS[0], CH = SUBJ.chapters;
+function setSubject(id) { const s = SUBJECTS.find(x => x.id === id && x.ready); if (!s) return false; SUBJ = s; CH = s.chapters; DB.subj = id; save(); return true; }
+// Kapitel über alle Fächer finden (für Belohnungen in der Garderobe)
+function chapterRef(id) { for (const s of SUBJECTS) { const k = (s.chapters || []).findIndex(c => c.id === id); if (k >= 0) return { s, k, c: s.chapters[k] }; } return null; }
 
 // ---------- Speicher ----------
 const KEY = 'zauberlehrling-v1';
 const FRESH = () => ({ name: '', crystals: 0, xp: 0, ch: {}, owned: ['hat_blue', 'robe_blue', 'wand_basic'], wear: { hat: 'hat_blue', robe: 'robe_blue', wand: 'wand_basic', pet: null },
-  mist: [], skills: {}, day: '', streak: 0, prolog: false, epilog: false, set: { sound: true, auto: false, rate: .9, unlockAll: false }, log: {} });
+  mist: [], skills: {}, day: '', streak: 0, subj: 'mathe', seen: {}, done: {}, set: { sound: true, auto: false, rate: 1, voice: '', unlockAll: false }, log: {} });
 let DB;
 try { DB = Object.assign(FRESH(), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); } catch (e) { DB = FRESH(); }
 DB.set = Object.assign(FRESH().set, DB.set || {});
+if (!DB.set.rateV2) { DB.set.rate = 1; DB.set.rateV2 = true; } // neues Grundtempo für die natürlicheren Stimmen
+// Umzug aus der ersten Version (nur Mathe): Prolog und Epilog gehören jetzt zum Fach Mathe
+if (DB.prolog) { DB.seen.mathe = true; delete DB.prolog; }
+if (DB.epilog) { DB.done.mathe = true; delete DB.epilog; }
+if (DB.subj) { const s0 = SUBJECTS.find(x => x.id === DB.subj && x.ready); if (s0) { SUBJ = s0; CH = s0.chapters; } }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { } };
 const chs = id => (DB.ch[id] = DB.ch[id] || { learn: false, lvl: 1, best: 0, plays: 0, right: 0, total: 0, boss: false, bossTries: 0 });
 const today = () => new Date().toISOString().slice(0, 10);
@@ -48,24 +58,46 @@ function speakable(text) {
     .replace(/\bz\. ?B\./g, 'zum Beispiel').replace(/°C/g, ' Grad').replace(/\s+/g, ' ').trim();
   return t;
 }
+// Stimmen bewerten: natürliche (neuronale) Stimmen zuerst, Roboter- und Effektstimmen nie automatisch
+const ROBOT_VOICES = /eSpeak|Compact|Eddy|Flo\b|Grandma|Grandpa|Oma|Opa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Junior|Ralph|Fred|Kathy/i;
+function voiceScore(v) {
+  let sc = 0; const n = v.name || '';
+  if (/Natural|Neural|Online/i.test(n)) sc += 100;       // z. B. Microsoft Katja Online (Natural) in Edge
+  if (/Premium/i.test(n)) sc += 90;                       // Apple: geladene Premium-Stimmen
+  if (/Enhanced|Erweitert|Verbessert/i.test(n)) sc += 80; // Apple: erweiterte Stimmen
+  if (/Google/i.test(n)) sc += 55;                        // Chrome/Android: Google Deutsch
+  if (/Anna|Petra|Helena|Katja|Marlene|Vicki|Hedda|Seraphina|Amala|Conrad|Killian|Florian|Louisa|Martin|Markus|Yannick/i.test(n)) sc += 30;
+  if (/^de-DE/i.test(v.lang)) sc += 10;
+  if (ROBOT_VOICES.test(n)) sc -= 200;
+  return sc;
+}
+const voiceQuality = v => { const sc = voiceScore(v); return sc >= 80 ? 'natürlich' : sc >= 40 ? 'gut' : sc < 0 ? 'Roboter' : 'einfach'; };
 const TTS = {
-  voices: [], token: 0,
+  voices: [], token: 0, listeners: [],
   ok() { return 'speechSynthesis' in window; },
-  init() { if (!this.ok()) return; const load = () => { this.voices = speechSynthesis.getVoices().filter(v => /^de(-|_|$)/i.test(v.lang)); }; load(); speechSynthesis.onvoiceschanged = load; },
-  voice() { const vs = this.voices; return vs.find(v => /Premium|Enhanced|Erweitert/i.test(v.name) && /^de-DE/i.test(v.lang)) || vs.find(v => /Anna|Petra|Helena|Katja|Marlene|Vicki|Google Deutsch|Seraphina/i.test(v.name)) || vs.find(v => /de-DE/i.test(v.lang)) || vs[0] || null; },
+  init() { if (!this.ok()) return; const load = () => { this.voices = speechSynthesis.getVoices().filter(v => /^de(-|_|$)/i.test(v.lang)).sort((a, b) => voiceScore(b) - voiceScore(a)); this.listeners.forEach(f => f()); }; load(); speechSynthesis.onvoiceschanged = load; },
+  // gewählte Stimme aus den Einstellungen, sonst die beste vorhandene
+  voice() { const vs = this.voices; return vs.find(v => v.voiceURI === DB.set.voice) || vs[0] || null; },
   stop() { this.token++; try { speechSynthesis.cancel(); } catch (e) { } },
-  // spricht mehrere Texte nacheinander, Satz für Satz (stabiler auf dem iPhone)
-  seq(texts) {
+  // spricht mehrere Texte nacheinander, Satz für Satz (klingt natürlicher und ist stabiler auf dem iPhone)
+  seq(texts, opts = {}) {
     if (!this.ok()) return; this.stop(); const my = this.token;
-    const items = []; texts.filter(Boolean).forEach(t => speakable(t).replace(/([.!?])\s+(?=[A-ZÄÖÜ„"])/g, '$1\n').split('\n').forEach(x => x.trim() && items.push(x)));
+    const items = []; texts.filter(Boolean).forEach(t => speakable(t).replace(/([.!?:])\s+(?=[A-ZÄÖÜ„"\d])/g, '$1\n').split('\n').forEach(x => x.trim() && items.push(x.trim())));
     let k = 0;
     const next = () => {
       if (my !== this.token || k >= items.length) return;
-      const u = new SpeechSynthesisUtterance(items[k++]); u.lang = 'de-DE'; const v = this.voice(); if (v) { u.voice = v; u.lang = v.lang; }
-      u.rate = DB.set.rate || .9; u.pitch = 1.05; u.onend = () => setTimeout(next, 120); u.onerror = () => setTimeout(next, 120);
+      const text = items[k++], u = new SpeechSynthesisUtterance(text); u.lang = 'de-DE';
+      const v = opts.voice || this.voice(); if (v) { u.voice = v; u.lang = v.lang; }
+      const natural = v && voiceScore(v) >= 80;
+      // natürliche Stimmen klingen im normalen Tempo am besten, einfache Stimmen etwas langsamer
+      u.rate = (DB.set.rate || 1) * (natural ? 1 : .92); u.pitch = 1;
+      // nach einem Satz eine kurze Atempause, nach Fragen und Ausrufen etwas länger
+      const pause = /[?!]$/.test(text) ? 380 : /[.:]$/.test(text) ? 300 : 160;
+      u.onend = () => setTimeout(next, pause); u.onerror = () => setTimeout(next, 120);
       this.u = u; try { speechSynthesis.resume(); } catch (e) { } speechSynthesis.speak(u);
     };
     next();
+    if (!this.hinted && this.voices.length && voiceScore(this.voice()) < 80 && !DB.set.voiceHint) { this.hinted = true; DB.set.voiceHint = true; save(); setTimeout(() => toast('🔊 Tipp: Unter ⚙️ Einstellungen findest du eine natürlichere Stimme.', 4000), 1500); }
   }
 };
 TTS.init();
@@ -177,8 +209,9 @@ function view(name, ...args) {
 }
 function renderTabs(on) {
   const due = DB.mist.length;
-  const tabs = [['map', '🗺️', 'Karte'], ['book', '📖', 'Zauberbuch'], ['potion', '🧪', 'Trankküche'], ['shop', '🎩', 'Garderobe'], ['more', '⚙️', 'Mehr']];
-  $('#tabbar').innerHTML = tabs.map(([id, e, n]) => `<button class="tab${on === id || (on === 'chapter' && id === 'map') ? ' on' : ''}" data-act="tab" data-v="${id}"><span class="ti">${e}${id === 'potion' && due ? `<i class="badge">${due}</i>` : ''}</span>${n}</button>`).join('');
+  const tabs = [['home', '🏰', 'Fächer'], ['map', '🗺️', 'Karte'], ['book', '📖', 'Zauberbuch'], ['potion', '🧪', 'Trankküche'], ['shop', '🎩', 'Garderobe']];
+  const alias = { chapter: 'map', cert: 'map', more: 'home' };
+  $('#tabbar').innerHTML = tabs.map(([id, e, n]) => `<button class="tab${on === id || alias[on] === id ? ' on' : ''}" data-act="tab" data-v="${id}"><span class="ti">${e}${id === 'potion' && due ? `<i class="badge">${due}</i>` : ''}</span>${n}</button>`).join('');
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
@@ -197,13 +230,13 @@ VIEWS.intro = m => {
   m.innerHTML = `<div class="wrap center intro">
     <div class="title-art">🏰</div>
     <h1 class="logo">Zauberlehrling</h1>
-    <p class="sub">Das Geheimnis der Rechengesetze</p>
+    <p class="sub">Willkommen in der Zauberschule!</p>
     <div class="card">
       <p>Wie soll dein Zauberlehrling heißen?</p>
       <input id="nm" maxlength="16" placeholder="z. B. Fips" autocomplete="off" value="${esc(DB.name)}">
       <button class="btn big" id="go">Abenteuer starten ✨</button>
     </div></div>`;
-  const go = () => { DB.name = ($('#nm').value.trim() || 'Fips').slice(0, 16); save(); view('story', 'prolog'); };
+  const go = () => { DB.name = ($('#nm').value.trim() || 'Fips').slice(0, 16); save(); view('home'); };
   $('#go').onclick = go; $('#nm').onkeydown = e => { if (e.key === 'Enter') go(); };
 };
 
@@ -234,7 +267,7 @@ function playScenes(m, { scenes, chap, title, onDone, doneLabel = 'Weiter' }) {
     const sc = scenes[i], last = i === scenes.length - 1;
     const needReveal = sc.k === 'compare' || sc.k === 'example';
     m.innerHTML = `<div class="wrap lesson" style="--c1:${chap ? chap.bg[0] : '#3b2a7a'};--c2:${chap ? chap.bg[1] : '#6a4fc9'}">
-      <div class="topbar"><button class="x" data-act="tab" data-v="${DB.prolog ? 'map' : 'map'}" aria-label="Schließen">✕</button><div class="dots">${scenes.map((_, k) => `<i class="${k < i ? 'd' : k === i ? 'c' : ''}"></i>`).join('')}</div><span></span></div>
+      <div class="topbar"><button class="x" data-act="tab" data-v="${DB.seen[SUBJ.id] ? 'map' : 'home'}" aria-label="Schließen">✕</button><div class="dots">${scenes.map((_, k) => `<i class="${k < i ? 'd' : k === i ? 'c' : ''}"></i>`).join('')}</div><span></span></div>
       ${title ? `<p class="kicker">${esc(title)}</p>` : ''}
       ${sceneHTML(sc, chap)}
       <div class="navrow"><button class="btn ghost" id="back" ${i ? '' : 'disabled'}>◀ Zurück</button><button class="btn" id="next" ${needReveal ? 'disabled' : ''}>${last ? doneLabel : 'Weiter ▶'}</button></div></div>`;
@@ -258,8 +291,8 @@ function playScenes(m, { scenes, chap, title, onDone, doneLabel = 'Weiter' }) {
   draw();
 }
 VIEWS.story = (m, which) => {
-  if (which === 'prolog') playScenes(m, { scenes: window.PROLOG, title: 'Prolog', doneLabel: 'Los geht\'s! ✨', onDone: () => { DB.prolog = true; save(); view('map'); } });
-  else playScenes(m, { scenes: window.EPILOG, chap: CH[7], title: 'Das Ende … oder?', doneLabel: 'Zur Urkunde 🎓', onDone: () => { DB.epilog = true; save(); view('cert'); } });
+  if (which === 'prolog') playScenes(m, { scenes: SUBJ.prolog, title: `${SUBJ.e} ${SUBJ.tower} · Prolog`, doneLabel: 'Los geht\'s! ✨', onDone: () => { DB.seen[SUBJ.id] = true; save(); view('map'); } });
+  else playScenes(m, { scenes: SUBJ.epilog, chap: CH[CH.length - 1], title: 'Das Ende … oder?', doneLabel: 'Zur Urkunde 🎓', onDone: () => { DB.done[SUBJ.id] = true; save(); view('cert'); } });
 };
 VIEWS.lesson = (m, id) => {
   const c = CH.find(x => x.id === id), st = chs(id);
@@ -270,22 +303,52 @@ VIEWS.lesson = (m, id) => {
   } });
 };
 
+// ---------- Fächer-Menü (Startseite) ----------
+VIEWS.home = m => {
+  if (!DB.name) return view('intro');
+  const rk = rankOf(DB.xp), next = RANKS[rk + 1], pct = next ? Math.round((DB.xp - RANKS[rk][0]) / (next[0] - RANKS[rk][0]) * 100) : 100;
+  m.innerHTML = `<div class="wrap">
+    <div class="homehead"><div><p class="sub">Zauberschule</p><h1>Hallo, ${esc(nameOf())}!</h1></div><button class="x" data-act="tab" data-v="more" aria-label="Einstellungen">⚙️</button></div>
+    <div class="hero card">
+      <div class="hero-av">${avatarSVG(DB.wear, 84)}</div>
+      <div class="hero-txt"><p class="rank">${RANKS[rk][1]}</p>
+        <div class="bar"><i style="width:${pct}%"></i></div><p class="tiny">${next ? `Noch ${next[0] - DB.xp} Zauberpunkte bis „${next[1]}“` : 'Höchster Rang erreicht!'}</p>
+        <div class="stats"><span>💎 ${DB.crystals}</span><span>🔥 ${DB.streak} ${DB.streak === 1 ? 'Tag' : 'Tage'}</span></div></div>
+    </div>
+    <h2 class="hometitle">Welchen Turm besuchst du heute?</h2>
+    <div class="subjects">${SUBJECTS.map(sj => {
+      const chs_ = sj.ready ? sj.chapters : [], sp = chs_.filter(c => chs(c.id).boss).length, started = chs_.some(c => chs(c.id).learn);
+      return `<button class="subject${sj.ready ? '' : ' soon'}" data-act="subject" data-v="${sj.id}" style="--c1:${sj.bg[0]};--c2:${sj.bg[1]}">
+        <span class="sue">${sj.e}</span><span class="sut"><small>${esc(sj.tower)}</small><b>${esc(sj.n)}</b><span class="sud">${sj.ready ? `<b>${esc(sj.topic)}</b> · ${esc(sj.d)}` : esc(sj.d)}</span>
+        ${sj.ready ? `<span class="sup"><span class="shards small">${chs_.map((c, k) => `<span class="shard${k < sp ? ' on' : ''}">◆</span>`).join('')}</span>${DB.done[sj.id] ? '🎓' : started ? '' : '<i class="newtag">Neu</i>'}</span>` : '<span class="sup"><i class="soontag">🔒 Bald verfügbar</i></span>'}</span></button>`;
+    }).join('')}</div>
+    ${DB.mist.length ? `<button class="card row potionhint" data-act="tab" data-v="potion"><span class="big-e">🧪</span><div><b>Fehler-Trank brauen</b><p class="tiny">${DB.mist.length} Aufgabe${DB.mist.length > 1 ? 'n' : ''} zum Wiederholen.</p></div></button>` : ''}
+  </div>`;
+  if (DB.dailyBonus) { DB.dailyBonus = false; save(); setTimeout(() => toast(`☀️ Willkommen zurück! Tagesbonus +5 💎${DB.streak > 1 ? `<br>🔥 ${DB.streak} Tage hintereinander!` : ''}`, 3200), 400); }
+};
+ACT.subject = id => {
+  const sj = SUBJECTS.find(x => x.id === id);
+  if (!sj.ready) { toast(`${sj.e} Der ${esc(sj.tower)} wird gerade noch verzaubert. Bald geht es hier los!`); return; }
+  setSubject(id); view('map');
+};
+
 // ---------- Karte ----------
 const unlocked = k => DB.set.unlockAll || k === 0 || chs(CH[k - 1].id).boss;
 const splinters = () => CH.filter(c => chs(c.id).boss).length;
 VIEWS.map = m => {
   if (!DB.name) return view('intro');
-  if (!DB.prolog) return view('story', 'prolog');
+  if (!DB.seen[SUBJ.id]) return view('story', 'prolog');
   const rk = rankOf(DB.xp), next = RANKS[rk + 1], pct = next ? Math.round((DB.xp - RANKS[rk][0]) / (next[0] - RANKS[rk][0]) * 100) : 100;
   const sp = splinters();
   m.innerHTML = `<div class="wrap">
+    <div class="subjbar"><button class="x" data-act="tab" data-v="home" aria-label="Zu den Fächern">◀</button><div><small>${esc(SUBJ.tower)}</small><b>${SUBJ.e} ${esc(SUBJ.n)}: ${esc(SUBJ.topic)}</b></div></div>
     <div class="hero card">
       <div class="hero-av">${avatarSVG(DB.wear, 84)}</div>
       <div class="hero-txt"><h1>${esc(nameOf())}</h1><p class="rank">${RANKS[rk][1]}</p>
         <div class="bar"><i style="width:${pct}%"></i></div><p class="tiny">${next ? `Noch ${next[0] - DB.xp} Zauberpunkte bis „${next[1]}“` : 'Höchster Rang erreicht!'}</p>
         <div class="stats"><span>💎 ${DB.crystals}</span><span>🔥 ${DB.streak} ${DB.streak === 1 ? 'Tag' : 'Tage'}</span></div></div>
     </div>
-    <div class="crystal card"><div class="shards">${CH.map((c, k) => `<span class="shard${k < sp ? ' on' : ''}" title="${esc(c.place)}">◆</span>`).join('')}</div><p><b>Zahlenkristall:</b> ${sp} von 8 Splittern gefunden</p></div>
+    <div class="crystal card"><div class="shards">${CH.map((c, k) => `<span class="shard${k < sp ? ' on' : ''}" title="${esc(c.place)}">◆</span>`).join('')}</div><p><b>${esc(SUBJ.crystal)}:</b> ${sp} von ${CH.length} Splittern gefunden</p></div>
     ${DB.mist.length ? `<button class="card row potionhint" data-act="tab" data-v="potion"><span class="big-e">🧪</span><div><b>Fehler-Trank brauen</b><p class="tiny">${DB.mist.length} Aufgabe${DB.mist.length > 1 ? 'n' : ''} zum Wiederholen. Aus Fehlern lernt man am meisten!</p></div></button>` : ''}
     <div class="path">${CH.map((c, k) => {
       const st = chs(c.id), open = unlocked(k);
@@ -294,7 +357,6 @@ VIEWS.map = m => {
         <span class="ns">${st.boss ? '◆' : ''}<span class="stars">${'★'.repeat(st.best)}${'☆'.repeat(3 - st.best)}</span></span></button>`;
     }).join('')}</div>
   </div>`;
-  if (DB.dailyBonus) { DB.dailyBonus = false; save(); setTimeout(() => toast(`☀️ Willkommen zurück! Tagesbonus +5 💎${DB.streak > 1 ? `<br>🔥 ${DB.streak} Tage hintereinander!` : ''}`, 3200), 400); }
 };
 ACT.locked = () => toast('🔒 Besiege zuerst den Wächter im Kapitel davor.');
 
@@ -680,9 +742,9 @@ VIEWS.shop = m => {
     <div class="shophead card"><div>${avatarSVG(DB.wear, 110)}</div><div><b>${esc(nameOf())}</b><p class="rank">${RANKS[rankOf(DB.xp)][1]}</p><p class="gem big">💎 ${DB.crystals}</p></div></div>
     <div class="chips">${cats.map(([id, n]) => `<button class="chip${SHOPCAT === id ? ' on' : ''}" data-act="cat" data-v="${id}">${n}</button>`).join('')}</div>
     <div class="items">${list.map(x => {
-      const own = DB.owned.includes(x.id), on = DB.wear[x.c] === x.id, chn = x.ch ? CH.findIndex(c => c.id === x.ch) + 1 : 0;
+      const own = DB.owned.includes(x.id), on = DB.wear[x.c] === x.id, ref = x.ch ? chapterRef(x.ch) : null;
       const prev = x.c === 'hat' || x.c === 'robe' ? `<span class="sw" style="background:${x.col.startsWith('url') ? 'linear-gradient(135deg,#ff6b6b,#ffd43b,#51cf66,#4dabf7)' : x.col}">${x.pat === 'stars' ? '★' : x.pat === 'master' ? '☾' : ''}</span>` : `<span class="ie">${x.e}</span>`;
-      return `<button class="it card${on ? ' on' : ''}${!own && x.ch ? ' locked' : ''}" data-act="item" data-v="${x.id}">${prev}<b>${esc(x.n)}</b><small>${on ? '✔ trägst du' : own ? 'Anziehen' : x.ch ? `🏆 Belohnung Kapitel ${chn}` : `💎 ${x.p}`}</small></button>`;
+      return `<button class="it card${on ? ' on' : ''}${!own && x.ch ? ' locked' : ''}" data-act="item" data-v="${x.id}">${prev}<b>${esc(x.n)}</b><small>${on ? '✔ trägst du' : own ? 'Anziehen' : ref ? `🏆 Belohnung ${esc(ref.s.n)}, Kapitel ${ref.k + 1}` : `💎 ${x.p}`}</small></button>`;
     }).join('')}${SHOPCAT === 'pet' && DB.wear.pet ? `<button class="it card" data-act="unpet"><span class="ie">🚫</span><b>Kein Tier</b><small>ablegen</small></button>` : ''}</div></div>`;
 };
 ACT.cat = v => { SHOPCAT = v; view('shop'); };
@@ -690,7 +752,7 @@ ACT.unpet = () => { DB.wear.pet = null; save(); view('shop'); };
 ACT.item = id => {
   const x = item(id);
   if (DB.owned.includes(id)) { DB.wear[x.c] = id; save(); SFX.play('magic'); view('shop'); sparkle($('.shophead svg'), 10); return; }
-  if (x.ch) { toast(`🏆 Diesen Gegenstand bekommst du, wenn du den Wächter in Kapitel ${CH.findIndex(c => c.id === x.ch) + 1} besiegst.`); return; }
+  if (x.ch) { const ref = chapterRef(x.ch); toast(`🏆 Diesen Gegenstand bekommst du, wenn du in ${esc(ref.s.n)} den Wächter in Kapitel ${ref.k + 1} besiegst.`); return; }
   if (DB.crystals < x.p) { toast(`Dir fehlen noch ${x.p - DB.crystals} 💎. Übe weiter, dann klappt es!`); return; }
   DB.crystals -= x.p; DB.owned.push(id); DB.wear[x.c] = id; save(); SFX.play('coin'); toast(`🎁 ${esc(x.n)} gekauft!`); view('shop'); sparkle($('.shophead svg'), 16);
 };
@@ -699,8 +761,8 @@ ACT.item = id => {
 VIEWS.cert = m => {
   const d = new Date().toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
   m.innerHTML = `<div class="wrap center"><div class="cert paper"><div class="seal">🏅</div><h1>Urkunde</h1><p>Hiermit wird</p><h2 class="cname">${esc(nameOf())}</h2>
-    <p>zum <b>Zaubermeister der Rechengesetze</b> ernannt.</p><div>${avatarSVG(DB.wear, 90)}</div>
-    <p class="small">Kommutativgesetz · Assoziativgesetz · Klammern setzen · geschickt rechnen</p><p class="small">${d}<br>gez. Meisterin Mirabella 🧙‍♀️</p></div>
+    <p>zum <b>${esc(SUBJ.cert.title)}</b> ernannt.</p><div>${avatarSVG(DB.wear, 90)}</div>
+    <p class="small">${esc(SUBJ.cert.line)}</p><p class="small">${d}<br>gez. Meisterin Mirabella 🧙‍♀️</p></div>
     <div class="btnrow noprint"><button class="btn ghost" onclick="window.print()">🖨️ Drucken</button><button class="btn" data-act="tab" data-v="map">Zur Karte</button></div></div>`;
   setTimeout(() => sparkle($('.seal'), 30), 200);
 };
@@ -708,8 +770,8 @@ VIEWS.cert = m => {
 // ---------- Mehr: Einstellungen und Elternbereich ----------
 VIEWS.more = m => {
   const s = DB.set;
-  const rows = CH.map((c, k) => { const st = chs(c.id); const pct = st.total ? Math.round(st.right / st.total * 100) + ' %' : '–';
-    return `<tr><td>${k + 1}. ${esc(c.n)}</td><td>${st.learn ? '✔' : '–'}</td><td>${st.lvl}</td><td>${pct}</td><td>${'★'.repeat(st.best) || '–'}</td><td>${st.boss ? '✔' : st.bossTries ? `${st.bossTries}×` : '–'}</td></tr>`; }).join('');
+  const rows = SUBJECTS.filter(x => x.ready).map(sj => `<tr><th colspan="6">${sj.e} ${esc(sj.n)}: ${esc(sj.topic)}</th></tr>` + sj.chapters.map((c, k) => { const st = chs(c.id); const pct = st.total ? Math.round(st.right / st.total * 100) + ' %' : '–';
+    return `<tr><td>${k + 1}. ${esc(c.n)}</td><td>${st.learn ? '✔' : '–'}</td><td>${st.lvl}</td><td>${pct}</td><td>${'★'.repeat(st.best) || '–'}</td><td>${st.boss ? '✔' : st.bossTries ? `${st.bossTries}×` : '–'}</td></tr>`; }).join('')).join('');
   const weak = Object.entries(DB.skills).filter(([, v]) => v.t >= 2).map(([g, v]) => [g, v.r / v.t, v.t]).sort((a, b) => a[1] - b[1]).slice(0, 5);
   const days = Array.from({ length: 14 }, (_, i) => new Date(Date.now() - (13 - i) * 864e5).toISOString().slice(0, 10));
   m.innerHTML = `<div class="wrap"><h1>⚙️ Mehr</h1>
@@ -717,9 +779,16 @@ VIEWS.more = m => {
       <label class="sw-row"><span>Name</span><input id="nm" value="${esc(DB.name)}" maxlength="16"></label>
       <label class="sw-row"><span>Töne</span><input type="checkbox" id="snd" ${s.sound ? 'checked' : ''}></label>
       <label class="sw-row"><span>Texte automatisch vorlesen</span><input type="checkbox" id="auto" ${s.auto ? 'checked' : ''}></label>
-      <label class="sw-row"><span>Vorlese-Tempo</span><input type="range" id="rate" min="0.6" max="1.2" step="0.05" value="${s.rate}"></label>
-      <button class="btn ghost small" data-act="go" data-v="story" data-arg="prolog">📜 Prolog noch einmal ansehen</button>
-      ${DB.epilog ? '<button class="btn ghost small" data-act="tab" data-v="cert">🎓 Urkunde ansehen</button>' : ''}
+      <div class="sw-row voicerow"><span>Stimme</span><div class="vsel"><select id="voice"></select><button class="btn ghost small" id="vtest">▶ Probehören</button></div></div>
+      <label class="sw-row"><span>Vorlese-Tempo</span><input type="range" id="rate" min="0.7" max="1.2" step="0.05" value="${s.rate}"></label>
+      <details class="voicehelp"><summary>💡 So klingt die Stimme noch natürlicher</summary>
+        <p><b>iPhone und iPad:</b> Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch. Dort eine Stimme mit „Premium“ oder „Erweitert“ laden, z. B. <i>Anna (Premium)</i> oder <i>Helena (Erweitert)</i>. Danach die App neu öffnen und hier auswählen.</p>
+        <p><b>Mac:</b> Systemeinstellungen → Bedienungshilfen → Gesprochene Inhalte → Systemstimme → Stimmen verwalten → Deutsch.</p>
+        <p><b>Windows:</b> Im Browser Microsoft Edge gibt es sehr natürliche Stimmen wie <i>Katja (Natural)</i> oder <i>Seraphina (Natural)</i>.</p>
+        <p><b>Android:</b> Einstellungen → Sprachausgabe → Google-Sprachausgabe → Sprachdaten für Deutsch laden.</p>
+        <p>Stimmen mit dem Zeichen ⭐ klingen besonders menschlich.</p></details>
+      <button class="btn ghost small" data-act="go" data-v="story" data-arg="prolog">📜 Prolog ${esc(SUBJ.n)} noch einmal ansehen</button>
+      ${DB.done[SUBJ.id] ? '<button class="btn ghost small" data-act="tab" data-v="cert">🎓 Urkunde ansehen</button>' : ''}
     </div>
     <div class="card"><h3>👪 Für Eltern und Lehrkräfte</h3>
       <p class="tiny">Fortschritt pro Kapitel. „Stufe“ passt sich automatisch an: ab 7 von 8 richtig geht es eine Stufe hoch, bei 3 oder weniger eine zurück. Die Prüfung wird ab ★★ beim Üben frei, das nächste Kapitel nach der Prüfung.</p>
@@ -734,6 +803,15 @@ VIEWS.more = m => {
   $('#snd').onchange = e => { s.sound = e.target.checked; save(); };
   $('#auto').onchange = e => { s.auto = e.target.checked; save(); };
   $('#rate').onchange = e => { s.rate = +e.target.value; save(); say('So schnell lese ich vor.'); };
+  const fillVoices = () => {
+    const sel = $('#voice'); if (!sel) return;
+    const vs = TTS.voices, cur = TTS.voice();
+    sel.innerHTML = vs.length ? vs.map(v => `<option value="${esc(v.voiceURI)}" ${cur && v.voiceURI === cur.voiceURI ? 'selected' : ''}>${voiceScore(v) >= 80 ? '⭐ ' : ''}${esc(v.name.replace(/^Microsoft\s+/, '').replace(/\s*-\s*German.*$/i, ''))} (${voiceQuality(v)})</option>`).join('') : '<option>Keine deutsche Stimme gefunden</option>';
+    sel.disabled = !vs.length;
+  };
+  fillVoices(); TTS.listeners = [fillVoices];
+  $('#voice').onchange = e => { s.voice = e.target.value; save(); say(`Hallo ${nameOf()}! So klinge ich. Wollen wir zusammen zaubern?`); };
+  $('#vtest').onclick = () => say(`Hallo ${nameOf()}! So klinge ich. Wollen wir zusammen zaubern?`);
   $('#ua').onchange = e => { s.unlockAll = e.target.checked; save(); };
   let armed = false;
   $('#reset').onclick = e => { if (!armed) { armed = true; e.target.textContent = 'Wirklich alles löschen? Nochmal tippen'; return; } localStorage.removeItem(KEY); DB = FRESH(); save(); view('intro'); };
@@ -745,4 +823,4 @@ function enterRun(kind, id) { TTS.stop(); CUR = ['run']; $('#tabbar').hidden = t
 ACT.practice = id => enterRun('practice', id);
 ACT.boss = id => enterRun('boss', id);
 ACT.review = () => enterRun('review', null);
-window.addEventListener('load', () => { if (!DB.name) view('intro'); else view('map'); });
+window.addEventListener('load', () => { if (!DB.name) view('intro'); else view('home'); });
