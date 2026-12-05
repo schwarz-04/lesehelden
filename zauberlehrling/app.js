@@ -71,26 +71,42 @@ function voiceScore(v) {
   if (ROBOT_VOICES.test(n)) sc -= 200;
   return sc;
 }
+// englische Stimmen: britisches Englisch und natürliche Stimmen zuerst
+function voiceScoreEn(v) {
+  let sc = 0; const n = v.name || '';
+  if (/Natural|Neural|Online/i.test(n)) sc += 100;
+  if (/Premium/i.test(n)) sc += 90;
+  if (/Enhanced|Erweitert|Verbessert/i.test(n)) sc += 80;
+  if (/Google/i.test(n)) sc += 55;
+  if (/Daniel|Kate|Serena|Arthur|Martha|Sonia|Libby|Ryan|Maisie|Oliver|Stephanie|Jamie|Thomas|Samantha|Ava|Jenny|Aria/i.test(n)) sc += 20;
+  if (/^en-GB/i.test(v.lang)) sc += 25; else if (/^en-US/i.test(v.lang)) sc += 10;
+  if (ROBOT_VOICES.test(n)) sc -= 200;
+  return sc;
+}
 const voiceQuality = v => { const sc = voiceScore(v); return sc >= 80 ? 'natürlich' : sc >= 40 ? 'gut' : sc < 0 ? 'Roboter' : 'einfach'; };
 const TTS = {
-  voices: [], token: 0, listeners: [],
+  voices: [], en: [], token: 0, listeners: [],
   ok() { return 'speechSynthesis' in window; },
-  init() { if (!this.ok()) return; const load = () => { this.voices = speechSynthesis.getVoices().filter(v => /^de(-|_|$)/i.test(v.lang)).sort((a, b) => voiceScore(b) - voiceScore(a)); this.listeners.forEach(f => f()); }; load(); speechSynthesis.onvoiceschanged = load; },
+  init() { if (!this.ok()) return; const load = () => { const all = speechSynthesis.getVoices(); this.voices = all.filter(v => /^de(-|_|$)/i.test(v.lang)).sort((a, b) => voiceScore(b) - voiceScore(a)); this.en = all.filter(v => /^en(-|_|$)/i.test(v.lang)).sort((a, b) => voiceScoreEn(b) - voiceScoreEn(a)); this.listeners.forEach(f => f()); }; load(); speechSynthesis.onvoiceschanged = load; },
   // gewählte Stimme aus den Einstellungen, sonst die beste vorhandene
   voice() { const vs = this.voices; return vs.find(v => v.voiceURI === DB.set.voice) || vs[0] || null; },
   stop() { this.token++; try { speechSynthesis.cancel(); } catch (e) { } },
   // spricht mehrere Texte nacheinander, Satz für Satz (klingt natürlicher und ist stabiler auf dem iPhone)
   seq(texts, opts = {}) {
     if (!this.ok()) return; this.stop(); const my = this.token;
-    const items = []; texts.filter(Boolean).forEach(t => speakable(t).replace(/([.!?:])\s+(?=[A-ZÄÖÜ„"\d])/g, '$1\n').split('\n').forEach(x => x.trim() && items.push(x.trim())));
+    // Texte als String (Deutsch) oder { en: '…' } (Englisch)
+    const items = []; texts.filter(Boolean).forEach(t => {
+      const en = typeof t === 'object', raw = en ? String(t.en).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, ' ').replace(/_{2,}/g, ' … ').replace(/[✔✘]/g, '') : speakable(t);
+      raw.replace(/([.!?:])\s+(?=[A-ZÄÖÜ„"\d])/g, '$1\n').split('\n').forEach(x => x.trim() && items.push({ t: x.trim(), en }));
+    });
     let k = 0;
     const next = () => {
       if (my !== this.token || k >= items.length) return;
-      const text = items[k++], u = new SpeechSynthesisUtterance(text); u.lang = 'de-DE';
-      const v = opts.voice || this.voice(); if (v) { u.voice = v; u.lang = v.lang; }
-      const natural = v && voiceScore(v) >= 80;
-      // natürliche Stimmen klingen im normalen Tempo am besten, einfache Stimmen etwas langsamer
-      u.rate = (DB.set.rate || 1) * (natural ? 1 : .92); u.pitch = 1;
+      const it = items[k++], text = it.t, u = new SpeechSynthesisUtterance(text); u.lang = it.en ? 'en-GB' : 'de-DE';
+      const v = it.en ? this.en[0] : opts.voice || this.voice(); if (v) { u.voice = v; u.lang = v.lang; }
+      const natural = v && (it.en ? voiceScoreEn(v) : voiceScore(v)) >= 80;
+      // natürliche Stimmen klingen im normalen Tempo am besten, einfache Stimmen etwas langsamer; Englisch etwas langsamer zum Mitsprechen
+      u.rate = (DB.set.rate || 1) * (natural ? 1 : .92) * (it.en ? .88 : 1); u.pitch = 1;
       // nach einem Satz eine kurze Atempause, nach Fragen und Ausrufen etwas länger
       const pause = /[?!]$/.test(text) ? 380 : /[.:]$/.test(text) ? 300 : 160;
       u.onend = () => setTimeout(next, pause); u.onerror = () => setTimeout(next, 120);
@@ -102,6 +118,7 @@ const TTS = {
 };
 TTS.init();
 const say = (...t) => TTS.seq(t);
+const sayEn = t => TTS.seq([{ en: t }]);
 
 // ---------- Toast, Funkeln ----------
 function toast(msg, ms = 2600) {
@@ -151,7 +168,13 @@ const ITEMS = [
   { id: 'pet_bat', c: 'pet', n: 'Fledermaus', e: '🦇', p: 0, ch: 'k7' },
   { id: 'pet_fox', c: 'pet', n: 'Fuchs', e: '🦊', p: 80 },
   { id: 'pet_unicorn', c: 'pet', n: 'Einhorn', e: '🦄', p: 150 },
-  { id: 'pet_dragon', c: 'pet', n: 'Babydrache', e: '🐲', p: 0, ch: 'k8' }
+  { id: 'pet_dragon', c: 'pet', n: 'Babydrache', e: '🐲', p: 0, ch: 'k8' },
+  { id: 'hat_desert', c: 'hat', n: 'Wüstenhut', col: '#c8843a', p: 0, ch: 'v1' },
+  { id: 'robe_union', c: 'robe', n: 'Londoner Umhang', col: '#1d3f8f', pat: 'stars', p: 0, ch: 'v8' },
+  { id: 'wand_quill', c: 'wand', n: 'Federkiel', e: '🪶', p: 0, ch: 'v5' },
+  { id: 'wand_book', c: 'wand', n: 'Buchstab', e: '📚', p: 0, ch: 'g2' },
+  { id: 'pet_parrot', c: 'pet', n: 'Papagei', e: '🦜', p: 0, ch: 'v2' },
+  { id: 'pet_camel', c: 'pet', n: 'Kamel', e: '🐪', p: 0, ch: 'v6' }
 ];
 const item = id => ITEMS.find(x => x.id === id);
 const RANKS = [[0, 'Zauberlehrling'], [150, 'Zauberschüler'], [400, 'Junger Magier'], [800, 'Magier'], [1300, 'Zaubermeister'], [2000, 'Erzmagier']];
@@ -216,12 +239,13 @@ function renderTabs(on) {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
   const act = b.dataset.act, v = b.dataset.v;
-  if (ACT[act]) { if (!['opt', 'tile', 'key', 'check'].includes(act)) SFX.play('tap'); ACT[act](v, b, e); }
+  if (ACT[act]) { if (!['opt', 'tile', 'key', 'check', 'mt', 'sayen'].includes(act)) SFX.play('tap'); ACT[act](v, b, e); }
 });
 const ACT = {
   tab: v => view(v),
   go: (v, b) => view(v, b.dataset.arg),
   chapter: v => view('chapter', v),
+  sayen: v => sayEn(v),
   speak: (v, b) => { const el = b.closest('[data-say]') || document.querySelector(b.dataset.target || '[data-say]'); if (el) say(el.dataset.say); },
 };
 
@@ -255,6 +279,9 @@ function sceneHTML(sc, chap) {
     <div class="cols"><div class="col" id="cl">${sc.left.map((l, i) => `<div class="ln${i ? ' hid' : ''}">${esc(l)}</div>`).join('')}</div><div class="col" id="cr">${sc.right.map((l, i) => `<div class="ln${i ? ' hid' : ''}">${esc(l)}</div>`).join('')}</div></div>
     <div class="verdict hid ${sc.same ? 'ok' : 'bad'}">${sc.same ? '✅ Gleich!' : '❌ Nicht gleich!'}<p>${esc(sc.t)}</p></div>
     <button class="btn" id="reveal">Ausrechnen 🪄</button></div>`;
+  if (sc.k === 'vocab') return `<div class="scene paper vocab"><h2>${esc(sc.title)}</h2><p class="tiny">Tippe auf ein Wort, dann hörst du es. Sprich es laut nach!</p>
+    <div class="vlist">${sc.words.map(w => `<button class="vrow" data-act="sayen" data-v="${esc(w.say || w.en)}"><span class="ven">🔊 ${esc(w.en)}</span>${w.de ? `<span class="vde">${esc(w.de)}</span>` : ''}${w.ex ? `<small class="vex">${esc(w.ex)}</small>` : ''}${w.note ? `<small class="vnote">❗ ${esc(w.note)}</small>` : ''}</button>`).join('')}</div></div>`;
+  if (sc.k === 'text') return `<div class="scene paper rtextscene"><h2>${esc(sc.title)}</h2>${sc.paras.map(p => `<p class="rp"><button class="say" data-act="sayen" data-v="${esc(p)}" aria-label="Vorlesen">🔊</button>${esc(p)}</p>`).join('')}</div>`;
   if (sc.k === 'example') return `<div class="scene paper example" data-say="${esc(sc.title + '. ' + sc.t)}"><h2>${esc(sc.title)} <button class="say" data-act="speak" aria-label="Vorlesen">🔊</button></h2><p>${esc(sc.t)}</p>
     <div class="heft">${sc.steps.map((s, i) => `<div class="hl${i ? ' hid' : ''}"><span class="mt">${esc(s[0])}</span><span class="lab">${esc(s[1])}</span></div>`).join('')}</div>
     <button class="btn" id="reveal">Nächster Schritt ▶</button></div>`;
@@ -311,7 +338,8 @@ ACT.subject = id => {
 };
 
 // ---------- Karte ----------
-const unlocked = k => DB.set.unlockAll || k === 0 || chs(CH[k - 1].id).boss;
+// Freigeschaltet: das erste Kapitel eines Bereichs oder wenn der Wächter im Kapitel davor (im selben Bereich) besiegt ist
+const unlocked = k => { if (DB.set.unlockAll || k === 0) return true; const prev = CH.slice(0, k).reverse().find(x => x.area === CH[k].area); return !prev || chs(prev.id).boss; };
 const splinters = () => CH.filter(c => chs(c.id).boss).length;
 ACT.locked = () => toast('🔒 Besiege zuerst den Wächter im Kapitel davor.');
 
@@ -321,7 +349,7 @@ VIEWS.chapter = (m, id) => {
   const canBoss = st.best >= 2 || DB.set.unlockAll;
   const pct = st.total ? Math.round(st.right / st.total * 100) : null;
   m.innerHTML = `<div class="wrap">
-    <div class="chhead" style="--c1:${c.bg[0]};--c2:${c.bg[1]}"><button class="x" data-act="tab" data-v="map">◀</button><span class="che">${c.e}</span><div><small>Kapitel ${k + 1} · ${esc(c.place)}</small><h1>${esc(c.n)}</h1><p>${esc(c.law)}</p></div></div>
+    <div class="chhead" style="--c1:${c.bg[0]};--c2:${c.bg[1]}"><button class="x" data-act="go" data-v="map" data-arg="${c.area || ''}">◀</button><span class="che">${c.e}</span><div><small>${c.kap ? esc(c.kap) : `Kapitel ${k + 1} · ${esc(c.place)}`}</small><h1>${esc(c.n)}</h1><p>${esc(c.law)}</p></div></div>
     <div class="stations">
       <button class="station card${st.learn ? ' done' : ''}" data-act="lesson" data-v="${id}"><span class="se">📜</span><div><b>1. Lernen</b><p>Geschichte, Erklärung und Beispiel${st.learn ? ' ✔' : ''}</p></div><span>▶</span></button>
       <button class="station card${st.learn ? '' : ' locked'}" data-act="${st.learn ? 'practice' : 'needlearn'}" data-v="${id}"><span class="se">✨</span><div><b>2. Üben</b><p>8 Aufgaben · ${['', 'Stufe 1', 'Stufe 2', 'Stufe 3'][st.lvl]}${pct !== null ? ` · ${pct} % richtig` : ''}</p><p class="stars">${'★'.repeat(st.best)}${'☆'.repeat(3 - st.best)}</p></div><span>${st.learn ? '▶' : '🔒'}</span></button>
@@ -337,7 +365,7 @@ ACT.page = id => view('book', id);
 
 // ---------- Aufgaben-Runner ----------
 let R = null;
-function genTask(g, L, chId) { const t = window.GEN[g](L); t.g = g; t.L = L; t.ch = chId; return t; }
+function genTask(g, L, chId, w) { const t = window.GEN[g](L, w); t.g = g; t.L = L; t.ch = chId; return t; }
 function weighted(gens) { const sum = gens.reduce((a, g) => a + g[1], 0); let r = Math.random() * sum; for (const g of gens) { r -= g[1]; if (r <= 0) return g[0]; } return gens[0][0]; }
 function startRun(kind, chId) {
   const c = CH.find(x => x.id === chId), st = chId ? chs(chId) : null;
@@ -350,11 +378,11 @@ function startRun(kind, chId) {
     while (gs.length < 8) gs.push(weighted(c.gens));
     gs = gs.slice(0, 8);
     R.tasks = gs.map(g => genTask(g, st.lvl, chId));
-    if (due) R.tasks[ri(3, 6)] = Object.assign(genTask(due.g, due.L, chId), { review: true });
+    if (due) R.tasks[ri(3, 6)] = Object.assign(genTask(due.g, due.L, chId, due.w), { review: true });
     void used;
   } else if (kind === 'boss') { st.bossTries++; save(); }
   else if (kind === 'review') {
-    R.tasks = DB.mist.slice(0, 6).map(x => Object.assign(genTask(x.g, x.L, x.ch), { review: true }));
+    R.tasks = DB.mist.slice(0, 6).map(x => Object.assign(genTask(x.g, x.L, x.ch, x.w), { review: true }));
     if (!R.tasks.length) return view('potion');
   }
   nextTask(true);
@@ -373,11 +401,12 @@ function startStage() {
   R.st = st; R.att = 0; R.inp = ''; R.done = false; R.soft = 0;
   if (st.type === 'kessel' || st.type === 'swap') { R.items = st.items.slice(); R.sel = null; R.lines = [[termText(R.items, st.mode, st.op), '']]; R.phase = 'pick'; R.group = null; R.swaps = 0; R.glow = null; }
   if (st.type === 'kessel' && R.items.length === 2) kesselAsk(0, 1);
+  if (st.type === 'match') { R.mL = shuffle(st.pairs.map((_, k) => k)); R.mR = shuffle(st.pairs.map((_, k) => k)); R.mSel = null; R.mDone = []; }
   R.msg = R.task.review && R.si === 0 ? '🧪 Diese Aufgabe kam schon einmal dran. Jetzt klappt es bestimmt!' : null;
   drawRun();
-  if (DB.set.auto) speakTask();
+  if (st.listen) setTimeout(speakTask, 300); else if (DB.set.auto) speakTask();
 }
-function speakTask() { const st = R.st; say(st.q, st.term || (st.type === 'kessel' || st.type === 'swap' ? termText(R.items, st.mode, st.op) : '')); }
+function speakTask() { const st = R.st; if (st.say) { TTS.seq(st.say); return; } say(st.q, st.term || (st.type === 'kessel' || st.type === 'swap' ? termText(R.items, st.mode, st.op) : '')); }
 
 function runHeader() {
   const c = R.ch;
@@ -391,21 +420,28 @@ function runHeader() {
 }
 function piMsg() {
   const st = R.st;
-  const m = R.msg || (R.kind === 'boss' && R.si === 0 && !R.res.length ? `${R.ch.boss.e} „${R.ch.boss.say}“` : st.type === 'kessel' ? (R.phase === 'value' ? 'Rechne die Klammer aus.' : 'Welche Zahlen passen zusammen?') : st.type === 'swap' ? 'Tippe auf zwei Zahlen zum Tauschen.' : 'Du schaffst das!');
+  const m = R.msg || (R.kind === 'boss' && R.si === 0 && !R.res.length ? `${R.ch.boss.e} „${R.ch.boss.say}“` : st.type === 'kessel' ? (R.phase === 'value' ? 'Rechne die Klammer aus.' : 'Welche Zahlen passen zusammen?') : st.type === 'swap' ? 'Tippe auf zwei Zahlen zum Tauschen.' : st.type === 'type' ? 'Schreib das Wort. Groß- und Kleinschreibung ist egal.' : st.type === 'match' ? 'Tippe links ein Wort und rechts das passende.' : st.listen ? 'Tippe auf 🔊, so oft du willst.' : 'Du schaffst das!');
   return `<div class="pi"><span class="pie">🦉</span><div class="pib">${m}</div></div>`;
 }
 function drawRun() {
   const st = R.st, m = $('#main');
   let body = '';
-  if (st.type === 'mc') body = `${st.term ? `<div class="term">${esc(st.term)}</div>` : ''}<div class="opts">${st.opts.map((o, k) => `<button class="opt${o.dead ? ' dead' : ''}${R.done && o.ok ? ' right' : ''}" data-act="opt" data-v="${k}" ${R.done || o.dead ? 'disabled' : ''}>${esc(o.t)}</button>`).join('')}</div>`;
-  if (st.type === 'num') body = `<div class="term">${esc(st.term || '')}</div><div class="answer${R.done ? ' fixed' : ''}"><span>${esc(R.inp || '?')}</span></div>${R.done ? '' : numpad(st.neg || st.ans < 0)}`;
+  const ear = `<button class="ear" data-act="sayTask">🔊 Anhören</button>`;
+  const termH = st.listen && !R.done ? ear : st.term ? `<div class="term${st.term.length > 28 ? ' long' : ''}">${esc(st.term)}</div>` : '';
+  if (st.text) body += `<div class="rtext">${st.text.map(p => `<p>${esc(p)}</p>`).join('')}</div>`;
+  if (st.type === 'mc') body += `${termH}<div class="opts">${st.opts.map((o, k) => `<button class="opt${o.dead ? ' dead' : ''}${R.done && o.ok ? ' right' : ''}" data-act="opt" data-v="${k}" ${R.done || o.dead ? 'disabled' : ''}>${esc(o.t)}</button>`).join('')}</div>`;
+  if (st.type === 'num') body = `${st.listen && !R.done ? ear : `<div class="term">${esc(st.term || '')}</div>`}<div class="answer${R.done ? ' fixed' : ''}"><span>${esc(R.inp || '?')}</span></div>${R.done ? '' : numpad(st.neg || st.ans < 0)}`;
   if (st.type === 'kessel' || st.type === 'swap') body = kesselHTML(st);
+  if (st.type === 'type') body = `${termH}${st.pattern && !R.done ? `<p class="pattern">${esc(st.pattern)}</p>` : ''}${R.done ? `<div class="answer fixed en"><span>${esc(st.ans)}</span></div>` : `<div class="typebox"><input id="tin" class="tin" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" lang="en" value="${esc(R.inp)}" placeholder="Hier schreiben …"></div><button class="btn big check" data-act="check">Prüfen ✓</button>`}`;
+  if (st.type === 'match') { const col = (side, order, lab) => order.map((p, k) => `<button class="mt${side === 'L' && R.mSel === k ? ' sel' : ''}${R.mDone.includes(p) ? ' ok' : ''}" data-act="mt" data-v="${side}${k}" ${R.mDone.includes(p) || R.done ? 'disabled' : ''}>${esc(lab(p))}</button>`).join('');
+    body = `<div class="match"><div class="mcol">${col('L', R.mL, p => st.pairs[p][0])}</div><div class="mcol">${col('R', R.mR, p => st.pairs[p][1])}</div></div>`; }
   m.innerHTML = `<div class="wrap run${R.kind === 'boss' ? ' bossrun' : ''}">${runHeader()}${piMsg()}
     <div class="task card" data-say="${esc(st.q)}"><div class="q"><p>${esc(st.q)}</p><button class="say" data-act="sayTask" aria-label="Vorlesen">🔊</button></div>${body}
     <div id="fb">${R.fb || ''}</div>
     ${R.done ? `<button class="btn big" data-act="next" id="nextBtn">Weiter ▶</button>` : `<div class="helprow"><button class="btn ghost small" data-act="tip">💡 Tipp</button>${st.type !== 'mc' ? `<button class="btn ghost small" data-act="giveup">Lösung zeigen</button>` : ''}</div>`}
     </div></div>`;
   if (R.done) { const nb = $('#nextBtn'); if (nb) nb.focus({ preventScroll: true }); }
+  const tin = $('#tin'); if (tin) { tin.oninput = () => { R.inp = tin.value; }; tin.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ACT.check(); } }; if (!('ontouchstart' in window)) tin.focus(); }
 }
 function numpad(neg) {
   return `<div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-act="key" data-v="${d}">${d}</button>`).join('')}
@@ -437,12 +473,14 @@ ACT.key = v => {
   const a = $('.answer:not(.fixed) span'); if (a) a.textContent = R.inp || '?';
 };
 ACT.check = () => {
+  if (R.st.type === 'type') { checkType(); return; }
   if (!R.inp || R.inp === MI) { toast('Tippe zuerst eine Zahl ein.'); return; }
   const v = parseInt(R.inp.replace(MI, '-'), 10);
   if (R.st.type === 'num') checkNum(v); else kesselValue(v);
 };
 document.addEventListener('keydown', e => {
   if (!R || CUR[0] !== 'run') return;
+  if (R.st && R.st.type === 'type' && !R.done) return; // beim Schreiben ins Eingabefeld keine Ziffern-Tasten abfangen
   if (/^[0-9]$/.test(e.key)) ACT.key(e.key);
   else if (e.key === 'Backspace') ACT.key('⌫');
   else if (e.key === '-') ACT.key('±');
@@ -451,6 +489,7 @@ document.addEventListener('keydown', e => {
 ACT.tip = () => { R.tipUsed = true; R.msg = '💡 ' + esc(R.st.hint || 'Lies die Aufgabe noch einmal genau.'); if (R.st.type === 'kessel' || R.st.type === 'swap') R.glow = hintGlow(); drawRun(); say(R.st.hint); };
 ACT.giveup = () => {
   const st = R.st;
+  if (st.type === 'match') { R.mDone = st.pairs.map((_, k) => k); R.mSel = null; }
   if (st.type === 'kessel') { R.out = 'shown'; finishKesselAuto(); return; }
   if (st.type === 'swap') { R.out = 'shown'; R.items = goalOrder(st); R.lines.push(['= ' + termText(R.items, st.mode, st.op), 'So stehen die Freunde nebeneinander.']); stageDone('shown'); return; }
   stageDone('shown');
@@ -465,6 +504,32 @@ ACT.opt = (v, b) => {
   o.dead = true; R.msg = '💡 ' + esc(st.hint || 'Versuch es noch einmal.');
   feedback('bad', `<b>Noch nicht.</b> ${esc(o.fb || 'Überlege noch einmal.')}`);
   setTimeout(drawRun, 250);
+};
+// Englisch: Wort schreiben
+function lev(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
+function checkType() {
+  const st = R.st, tin = $('#tin'), raw = tin ? tin.value : R.inp; R.inp = raw;
+  if (!raw.trim()) { toast('Schreib zuerst ein Wort.'); return; }
+  const v = window.EN.norm(raw);
+  if (st.acc.includes(v)) { stageDone(R.att ? 'ok2' : 'ok1'); return; }
+  R.att++; SFX.play('bad');
+  const best = Math.min(...st.acc.map(a => lev(v, a))), close = best <= (st.ans.length > 5 ? 2 : 1);
+  const d = close ? 'Fast! Achte genau auf die Schreibweise.' : 'Das ist ein anderes Wort.';
+  if (R.att >= 2) { stageDone('shown', d); return; }
+  R.msg = '💡 ' + esc(st.hint || 'Versuch es noch einmal.');
+  feedback('bad', `<b>Noch nicht.</b> ${esc(d)}`);
+  drawRun(); const b = $('.typebox'); if (b) b.classList.add('shake');
+}
+// Englisch: Paare finden
+ACT.mt = v => {
+  const st = R.st, side = v[0], k = +v.slice(1);
+  if (side === 'L') { R.mSel = k; sayEn(st.pairs[R.mL[k]][0]); drawRun(); return; }
+  if (R.mSel === null) { R.msg = '👈 Tippe zuerst links ein englisches Wort.'; drawRun(); return; }
+  const p = R.mL[R.mSel], q = R.mR[k];
+  if (p === q) { R.mDone.push(p); R.mSel = null; R.fb = ''; SFX.play('swap'); if (R.mDone.length === st.pairs.length) { stageDone(R.att ? 'ok2' : 'ok1'); return; } drawRun(); return; }
+  R.att++; SFX.play('bad'); R.msg = '💡 Das passt noch nicht zusammen. Versuch ein anderes Wort.';
+  drawRun(); const b = document.querySelector(`[data-act=mt][data-v="R${k}"]`); if (b) b.classList.add('shake');
 };
 function checkNum(v) {
   const st = R.st;
@@ -564,6 +629,7 @@ function stageDone(out, extraFb) {
     R.msg = 'Kein Problem! Schau dir den Rechenweg genau an. Die Aufgabe kommt im Fehler-Trank wieder. 🧪';
     feedback('show', `${extraFb ? `<p>${esc(extraFb)}</p>` : ''}<b>So geht es:</b>${st.type === 'kessel' || st.type === 'swap' ? ' Schau dir den Rechenweg im Heft an.' : solHTML(st.sol || [st.why || ''])}`);
     if (st.type === 'num') R.inp = fmt(st.ans);
+    if (st.type === 'match') R.mDone = st.pairs.map((_, k) => k);
   } else {
     SFX.play('ok');
     const praise = pick(out === 'ok1' ? ['Richtig! ✨', 'Super! 🌟', 'Zauberhaft! 🪄', 'Genau! ⭐', 'Klasse! 💫'] : ['Jetzt stimmt es! 👍', 'Geschafft! 💪', 'Gut korrigiert! ✨']);
@@ -571,7 +637,8 @@ function stageDone(out, extraFb) {
     feedback('ok', `<b>${praise}</b> ${esc(st.why || '')}`);
   }
   drawRun();
-  if (out !== 'shown') { sparkle($('.task .term') || $('.tiles') || $('.opts'), 12); }
+  if (out !== 'shown') { sparkle($('.task .term') || $('.tiles') || $('.opts') || $('.match'), 12); }
+  if (st.sayOk) setTimeout(() => TTS.seq([st.sayOk]), 350);
 }
 ACT.next = () => {
   R.fb = '';
@@ -586,9 +653,9 @@ function finishTask() {
   const sk = DB.skills[t.g] = DB.skills[t.g] || { r: 0, t: 0 }; sk.t++; if (res === 'perfect') sk.r++;
   const cst = chs(t.ch); cst.total++; if (res !== 'shown') cst.right += res === 'perfect' ? 1 : .5;
   // Fehler-Trank
-  const mi = DB.mist.findIndex(x => x.g === t.g && x.L === t.L);
+  const mi = DB.mist.findIndex(x => x.g === t.g && x.L === t.L && x.w === t.w);
   if (res === 'perfect') { if (mi >= 0 && t.review) { DB.mist[mi].need--; if (DB.mist[mi].need <= 0) { DB.mist.splice(mi, 1); toast('🧪 Fehler-Trank geheilt! +3 💎'); addCrystals(3); } } }
-  else if (res === 'shown' || R.out !== 'ok1') { if (mi >= 0) DB.mist[mi].need = 2; else DB.mist.push({ g: t.g, L: t.L, ch: t.ch, t: t.term, need: 2 }); }
+  else if (res === 'shown' || R.out !== 'ok1') { if (mi >= 0) DB.mist[mi].need = 2; else DB.mist.push({ g: t.g, L: t.L, ch: t.ch, t: t.term, need: 2, w: t.w }); }
   // Belohnung
   let gem = res === 'perfect' ? 3 : res === 'help' ? 1 : 0;
   if (res === 'perfect') { R.combo++; const cb = R.combo; if ([3, 5, 8].includes(cb)) { gem += 2; setTimeout(() => toast(`⚡ Zauberkraft ×${cb}! +2 💎`), 200); } } else R.combo = 0;
@@ -653,9 +720,9 @@ VIEWS.victory = (m, id, first, gain) => {
   const k = CH.findIndex(x => x.id === id), c = CH[k], rw = [].concat(c.reward || []).map(item);
   m.innerHTML = `<div class="wrap center result victory" style="--c1:${c.bg[0]};--c2:${c.bg[1]}">
     <div class="defeated">${c.boss.e}</div><h1>Gewonnen!</h1><p>Du hast <b>${esc(c.boss.n)}</b> besiegt!</p>
-    ${+first ? `<div class="shardbig">◆</div><p><b>Kristallsplitter ${splinters()} von 8</b> gefunden!</p>
+    ${+first ? `<div class="shardbig">◆</div><p><b>Kristallsplitter ${splinters()} von ${CH.length}</b> gefunden!</p>
     <div class="card"><p>Belohnung: +${gain} 💎 ${rw.map(x => `<br>🎁 <b>${esc(x.n)}</b> ${x.e || ''}`).join('')}</p>${rw.length ? '<p class="tiny">Zieh es in der Garderobe 🎩 an!</p>' : ''}</div>` : `<p>+${gain} 💎</p>`}
-    <div class="btnrow">${c.final && +first ? '<button class="btn big" data-act="epilog">Weiter ✨</button>' : `${rw.length && +first ? '<button class="btn ghost" data-act="tab" data-v="shop">🎩 Garderobe</button>' : ''}<button class="btn" data-act="tab" data-v="map">Zur Karte 🗺️</button>`}</div></div>`;
+    <div class="btnrow">${c.final && +first ? '<button class="btn big" data-act="epilog">Weiter ✨</button>' : `${rw.length && +first ? '<button class="btn ghost" data-act="tab" data-v="shop">🎩 Garderobe</button>' : ''}<button class="btn" data-act="go" data-v="map" data-arg="${c.area || ''}">Zur Karte 🗺️</button>`}</div></div>`;
   setTimeout(() => { sparkle($('.defeated'), 30); }, 150);
 };
 ACT.epilog = () => view('story', 'epilog');
@@ -675,7 +742,7 @@ VIEWS.potion = m => {
     <div class="cauldron-big">${n ? '⚗️' : '🫙'}</div>
     <p>${n ? `Im Kessel warten <b>${n}</b> Aufgabe${n > 1 ? 'n' : ''}, bei denen du Hilfe gebraucht hast. Löst du eine zweimal auf Anhieb richtig, ist sie geheilt.` : 'Der Kessel ist leer. Super! Wenn du beim Üben Fehler machst, landen die Aufgaben hier zum Wiederholen.'}</p>
     ${n ? `<button class="btn big" data-act="review">Trank brauen (bis zu 6 Aufgaben) ✨</button>
-    <div class="card left"><h3>Im Kessel</h3><ul>${DB.mist.map(x => `<li>${esc(window.SKILL[x.g] || x.g)} <span class="tiny">(${'💧'.repeat(x.need)})</span></li>`).join('')}</ul></div>` : ''}</div>`;
+    <div class="card left"><h3>Im Kessel</h3><ul>${DB.mist.map(x => `<li>${esc(window.SKILL[x.g] || x.g)}${x.t && String(x.t).length < 40 ? ` · <i>${esc(x.t)}</i>` : ''} <span class="tiny">(${'💧'.repeat(x.need)})</span></li>`).join('')}</ul></div>` : ''}</div>`;
 };
 
 // ---------- Garderobe ----------
@@ -689,7 +756,7 @@ VIEWS.shop = m => {
     <div class="items">${list.map(x => {
       const own = DB.owned.includes(x.id), on = DB.wear[x.c] === x.id, ref = x.ch ? chapterRef(x.ch) : null;
       const prev = x.c === 'hat' || x.c === 'robe' ? `<span class="sw" style="background:${x.col.startsWith('url') ? 'linear-gradient(135deg,#ff6b6b,#ffd43b,#51cf66,#4dabf7)' : x.col}">${x.pat === 'stars' ? '★' : x.pat === 'master' ? '☾' : ''}</span>` : `<span class="ie">${x.e}</span>`;
-      return `<button class="it card${on ? ' on' : ''}${!own && x.ch ? ' locked' : ''}" data-act="item" data-v="${x.id}">${prev}<b>${esc(x.n)}</b><small>${on ? '✔ trägst du' : own ? 'Anziehen' : ref ? `🏆 Belohnung ${esc(ref.s.n)}, Kapitel ${ref.k + 1}` : `💎 ${x.p}`}</small></button>`;
+      return `<button class="it card${on ? ' on' : ''}${!own && x.ch ? ' locked' : ''}" data-act="item" data-v="${x.id}">${prev}<b>${esc(x.n)}</b><small>${on ? '✔ trägst du' : own ? 'Anziehen' : ref ? `🏆 Belohnung ${esc(ref.s.n)}: ${esc(ref.c.n)}` : `💎 ${x.p}`}</small></button>`;
     }).join('')}${SHOPCAT === 'pet' && DB.wear.pet ? `<button class="it card" data-act="unpet"><span class="ie">🚫</span><b>Kein Tier</b><small>ablegen</small></button>` : ''}</div></div>`;
 };
 ACT.cat = v => { SHOPCAT = v; view('shop'); };
@@ -697,7 +764,7 @@ ACT.unpet = () => { DB.wear.pet = null; save(); view('shop'); };
 ACT.item = id => {
   const x = item(id);
   if (DB.owned.includes(id)) { DB.wear[x.c] = id; save(); SFX.play('magic'); view('shop'); sparkle($('.shophead svg'), 10); return; }
-  if (x.ch) { const ref = chapterRef(x.ch); toast(`🏆 Diesen Gegenstand bekommst du, wenn du in ${esc(ref.s.n)} den Wächter in Kapitel ${ref.k + 1} besiegst.`); return; }
+  if (x.ch) { const ref = chapterRef(x.ch); toast(`🏆 Diesen Gegenstand bekommst du, wenn du in ${esc(ref.s.n)} den Wächter im Kapitel „${esc(ref.c.n)}“ besiegst.`); return; }
   if (DB.crystals < x.p) { toast(`Dir fehlen noch ${x.p - DB.crystals} 💎. Übe weiter, dann klappt es!`); return; }
   DB.crystals -= x.p; DB.owned.push(id); DB.wear[x.c] = id; save(); SFX.play('coin'); toast(`🎁 ${esc(x.n)} gekauft!`); view('shop'); sparkle($('.shophead svg'), 16);
 };
