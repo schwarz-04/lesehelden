@@ -323,13 +323,19 @@ th, td { padding: 6px; border-bottom: 1px solid var(--line); text-align: left; }
 .worldsvg .bridge { stroke: #8a5a2b; stroke-width: 8; stroke-dasharray: 3 3; }
 .worldsvg .pond { fill: #5f9e86; stroke: #3f7a64; stroke-width: 2; }
 .worldsvg .plaza { fill: #e9d7a8; stroke: #c9b27a; stroke-width: 3; }
-.worldsvg .clouds text { animation: drift 14s ease-in-out infinite alternate; }
+.worldsvg .clouds text, .worldsvg .clouds g { animation: drift 14s ease-in-out infinite alternate; }
 @keyframes drift { to { transform: translateX(22px); } }
 .worldsvg .maplabels text { font-size: 15px; font-weight: 600; fill: #3a2a14; text-anchor: middle; paint-order: stroke; stroke: #fff6dd; stroke-width: 4px; stroke-linejoin: round; letter-spacing: .5px; }
 .worldsvg .compass circle { fill: #fff6dd; stroke: #8a6a3a; stroke-width: 2; }
-.worldsvg .compass text { font-size: 9px; fill: #8a2a2a; font-weight: 700; }
-.worldsvg .compass path { fill: #8a2a2a; }
-.worldsvg .fog circle { fill: #f4f2ff; opacity: .55; animation: fog 6s ease-in-out infinite alternate; }
+.worldsvg .compass text { font-size: 10px; fill: #8a2a2a; font-weight: 700; paint-order: stroke; stroke: #fff6dd; stroke-width: 3px; }
+
+.worldsvg .fog circle, .worldsvg .fog ellipse { fill: #f4f2ff; opacity: .55; animation: fog 6s ease-in-out infinite alternate; }
+.worldsvg .snow circle { fill: #fff; animation: snowfall 3s linear infinite; }
+@keyframes snowfall { from { transform: translateY(-8px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(14px); opacity: 0; } }
+.worldsvg .flies circle { fill: #f7ff8a; animation: blink 2.4s ease-in-out infinite; }
+@keyframes blink { 0%, 100% { opacity: .1; } 50% { opacity: 1; transform: translate(2px, -3px); } }
+.worldsvg .heat circle { animation: halo 3s ease-in-out infinite; }
+#world .road-bed { stroke-width: 9; opacity: .3; }
 @keyframes fog { to { opacity: .4; transform: translateX(4px); } }
 .worldsvg .zone { font-size: 13px; font-weight: 600; fill: #ffffffcc; letter-spacing: 1px; }
 .road-bed { fill: none; stroke: #6b4a22; stroke-width: 13; stroke-linecap: round; opacity: .55; }
