@@ -209,7 +209,7 @@ function view(name, ...args) {
 }
 function renderTabs(on) {
   const due = DB.mist.length;
-  const tabs = [['home', '🏰', 'Fächer'], ['map', '🗺️', 'Karte'], ['book', '📖', 'Zauberbuch'], ['potion', '🧪', 'Trankküche'], ['shop', '🎩', 'Garderobe']];
+  const tabs = [['home', '🗺️', 'Weltkarte'], ['map', SUBJ.e, SUBJ.n], ['book', '📖', 'Zauberbuch'], ['potion', '🧪', 'Trankküche'], ['shop', '🎩', 'Garderobe']];
   const alias = { chapter: 'map', cert: 'map', more: 'home' };
   $('#tabbar').innerHTML = tabs.map(([id, e, n]) => `<button class="tab${on === id || alias[on] === id ? ' on' : ''}" data-act="tab" data-v="${id}"><span class="ti">${e}${id === 'potion' && due ? `<i class="badge">${due}</i>` : ''}</span>${n}</button>`).join('');
 }
@@ -303,29 +303,7 @@ VIEWS.lesson = (m, id) => {
   } });
 };
 
-// ---------- Fächer-Menü (Startseite) ----------
-VIEWS.home = m => {
-  if (!DB.name) return view('intro');
-  const rk = rankOf(DB.xp), next = RANKS[rk + 1], pct = next ? Math.round((DB.xp - RANKS[rk][0]) / (next[0] - RANKS[rk][0]) * 100) : 100;
-  m.innerHTML = `<div class="wrap">
-    <div class="homehead"><div><p class="sub">Zauberschule</p><h1>Hallo, ${esc(nameOf())}!</h1></div><button class="x" data-act="tab" data-v="more" aria-label="Einstellungen">⚙️</button></div>
-    <div class="hero card">
-      <div class="hero-av">${avatarSVG(DB.wear, 84)}</div>
-      <div class="hero-txt"><p class="rank">${RANKS[rk][1]}</p>
-        <div class="bar"><i style="width:${pct}%"></i></div><p class="tiny">${next ? `Noch ${next[0] - DB.xp} Zauberpunkte bis „${next[1]}“` : 'Höchster Rang erreicht!'}</p>
-        <div class="stats"><span>💎 ${DB.crystals}</span><span>🔥 ${DB.streak} ${DB.streak === 1 ? 'Tag' : 'Tage'}</span></div></div>
-    </div>
-    <h2 class="hometitle">Welchen Turm besuchst du heute?</h2>
-    <div class="subjects">${SUBJECTS.map(sj => {
-      const chs_ = sj.ready ? sj.chapters : [], sp = chs_.filter(c => chs(c.id).boss).length, started = chs_.some(c => chs(c.id).learn);
-      return `<button class="subject${sj.ready ? '' : ' soon'}" data-act="subject" data-v="${sj.id}" style="--c1:${sj.bg[0]};--c2:${sj.bg[1]}">
-        <span class="sue">${sj.e}</span><span class="sut"><small>${esc(sj.tower)}</small><b>${esc(sj.n)}</b><span class="sud">${sj.ready ? `<b>${esc(sj.topic)}</b> · ${esc(sj.d)}` : esc(sj.d)}</span>
-        ${sj.ready ? `<span class="sup"><span class="shards small">${chs_.map((c, k) => `<span class="shard${k < sp ? ' on' : ''}">◆</span>`).join('')}</span>${DB.done[sj.id] ? '🎓' : started ? '' : '<i class="newtag">Neu</i>'}</span>` : '<span class="sup"><i class="soontag">🔒 Bald verfügbar</i></span>'}</span></button>`;
-    }).join('')}</div>
-    ${DB.mist.length ? `<button class="card row potionhint" data-act="tab" data-v="potion"><span class="big-e">🧪</span><div><b>Fehler-Trank brauen</b><p class="tiny">${DB.mist.length} Aufgabe${DB.mist.length > 1 ? 'n' : ''} zum Wiederholen.</p></div></button>` : ''}
-  </div>`;
-  if (DB.dailyBonus) { DB.dailyBonus = false; save(); setTimeout(() => toast(`☀️ Willkommen zurück! Tagesbonus +5 💎${DB.streak > 1 ? `<br>🔥 ${DB.streak} Tage hintereinander!` : ''}`, 3200), 400); }
-};
+// Weltkarte (Startseite) und Regionskarte: siehe worldmap.js
 ACT.subject = id => {
   const sj = SUBJECTS.find(x => x.id === id);
   if (!sj.ready) { toast(`${sj.e} Der ${esc(sj.tower)} wird gerade noch verzaubert. Bald geht es hier los!`); return; }
@@ -335,29 +313,6 @@ ACT.subject = id => {
 // ---------- Karte ----------
 const unlocked = k => DB.set.unlockAll || k === 0 || chs(CH[k - 1].id).boss;
 const splinters = () => CH.filter(c => chs(c.id).boss).length;
-VIEWS.map = m => {
-  if (!DB.name) return view('intro');
-  if (!DB.seen[SUBJ.id]) return view('story', 'prolog');
-  const rk = rankOf(DB.xp), next = RANKS[rk + 1], pct = next ? Math.round((DB.xp - RANKS[rk][0]) / (next[0] - RANKS[rk][0]) * 100) : 100;
-  const sp = splinters();
-  m.innerHTML = `<div class="wrap">
-    <div class="subjbar"><button class="x" data-act="tab" data-v="home" aria-label="Zu den Fächern">◀</button><div><small>${esc(SUBJ.tower)}</small><b>${SUBJ.e} ${esc(SUBJ.n)}: ${esc(SUBJ.topic)}</b></div></div>
-    <div class="hero card">
-      <div class="hero-av">${avatarSVG(DB.wear, 84)}</div>
-      <div class="hero-txt"><h1>${esc(nameOf())}</h1><p class="rank">${RANKS[rk][1]}</p>
-        <div class="bar"><i style="width:${pct}%"></i></div><p class="tiny">${next ? `Noch ${next[0] - DB.xp} Zauberpunkte bis „${next[1]}“` : 'Höchster Rang erreicht!'}</p>
-        <div class="stats"><span>💎 ${DB.crystals}</span><span>🔥 ${DB.streak} ${DB.streak === 1 ? 'Tag' : 'Tage'}</span></div></div>
-    </div>
-    <div class="crystal card"><div class="shards">${CH.map((c, k) => `<span class="shard${k < sp ? ' on' : ''}" title="${esc(c.place)}">◆</span>`).join('')}</div><p><b>${esc(SUBJ.crystal)}:</b> ${sp} von ${CH.length} Splittern gefunden</p></div>
-    ${DB.mist.length ? `<button class="card row potionhint" data-act="tab" data-v="potion"><span class="big-e">🧪</span><div><b>Fehler-Trank brauen</b><p class="tiny">${DB.mist.length} Aufgabe${DB.mist.length > 1 ? 'n' : ''} zum Wiederholen. Aus Fehlern lernt man am meisten!</p></div></button>` : ''}
-    <div class="path">${CH.map((c, k) => {
-      const st = chs(c.id), open = unlocked(k);
-      return `<button class="node${open ? '' : ' locked'}${st.boss ? ' done' : ''}" data-act="${open ? 'chapter' : 'locked'}" data-v="${c.id}" style="--c1:${c.bg[0]};--c2:${c.bg[1]}">
-        <span class="ne">${open ? c.e : '🔒'}</span><span class="nt"><small>Kapitel ${k + 1} · ${esc(c.place)}</small><b>${esc(c.n)}</b><small>${esc(c.law)}</small></span>
-        <span class="ns">${st.boss ? '◆' : ''}<span class="stars">${'★'.repeat(st.best)}${'☆'.repeat(3 - st.best)}</span></span></button>`;
-    }).join('')}</div>
-  </div>`;
-};
 ACT.locked = () => toast('🔒 Besiege zuerst den Wächter im Kapitel davor.');
 
 // ---------- Kapitel ----------
@@ -711,17 +666,7 @@ VIEWS.defeat = (m, id) => {
     <div class="btnrow col"><button class="btn" data-act="boss" data-v="${id}">⚔️ Nochmal versuchen</button><button class="btn ghost" data-act="practice" data-v="${id}">✨ Üben</button><button class="btn ghost" data-act="page" data-v="${id}">📖 Im Zauberbuch nachlesen</button></div></div>`;
 };
 
-// ---------- Zauberbuch ----------
-VIEWS.book = (m, open) => {
-  const pages = CH.filter(c => c.book);
-  const pg = c => `<div class="page paper" id="p-${c.id}" data-say="${esc(`${c.book.title}. ${c.book.rule} ${c.book.formula.replace(/\s{3}/g, '. ')}`)}"><div class="spruch">${esc(c.e)} ${esc(c.book.spruch)} <button class="say" data-act="speak" aria-label="Vorlesen">🔊</button></div>
-    <h2>${esc(c.book.title)}</h2><p>${esc(c.book.rule)}</p><div class="formula">${esc(c.book.formula)}</div>
-    <div class="heft small">${c.book.ex.map(l => `<div class="hl"><span class="mt">${esc(l)}</span></div>`).join('')}</div>
-    <p class="warnbox">⚠️ ${esc(c.book.warn)}</p></div>`;
-  m.innerHTML = `<div class="wrap"><h1>📖 Zauberbuch</h1><p class="muted">Hier sammelst du alle Zaubersprüche. So steht es auch in deinem Heft.</p>
-    ${pages.map(c => chs(c.id).learn ? pg(c) : `<div class="page locked card">🔒 <b>${esc(c.n)}</b><p class="tiny">Diese Seite erscheint, wenn du im Kapitel „${esc(c.n)}“ gelernt hast.</p></div>`).join('')}</div>`;
-  if (open) setTimeout(() => { const el = $('#p-' + open); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
-};
+// ---------- Zauberbuch: siehe book.js ----------
 
 // ---------- Trankküche (Wiederholung) ----------
 VIEWS.potion = m => {
