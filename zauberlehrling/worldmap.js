@@ -55,6 +55,7 @@ function pathMap(el, cfg) {
   function walk(to) {
     if (moving) return;
     if (to === pos) { cfg.onSelect(byId[to], true); return; }
+    if (!cfg.canGo(byId[to])) { cfg.onBlocked && cfg.onBlocked(byId[to]); return; }
     const steps = routeBFS(cfg.nodes, cfg.edges, pos, to, id => cfg.canGo(byId[id]));
     if (!steps) { cfg.onBlocked && cfg.onBlocked(byId[to]); return; }
     moving = true; sel = to; markSel(); walker.classList.add('walking'); SFX.play('swap');
@@ -275,50 +276,107 @@ const LANDMARKS = {
   k1: ['🧪', '🏰', '🍯'], k2: ['📚', '🕯️', '📖'], k3: ['🌲', '🌳', '🍄'], k4: ['⚗️', '🔥', '🫧'],
   k5: ['🌉', '🪨', '🌊'], k6: ['🏔️', '❄️', '⛄'], k7: ['🔭', '⭐', '🌙'], k8: ['🌋', '💎', '🦴']
 };
-VIEWS.map = m => {
-  if (!DB.name) return view('intro');
-  if (!DB.seen[SUBJ.id]) return view('story', 'prolog');
-  const n = CH.length, W = 400, step = 118, H = 120 + n * step;
-  const xs = [200, 300, 110, 290, 120, 280, 110, 210];
-  const nodes = [{ id: 'gate', x: 200, y: 52, e: '🗺️', label: 'Zur Weltkarte', r: 18 }];
-  CH.forEach((c, k) => {
-    const st = chs(c.id), open = unlocked(k);
-    nodes.push({ id: c.id, x: xs[k % xs.length], y: 120 + k * step + 40, e: c.e, label: c.n, locked: !open, done: st.boss, badge: st.best ? '★'.repeat(st.best) : '', r: c.final ? 26 : 22 });
-  });
-  const edges = []; for (let k = 0; k < nodes.length - 1; k++) edges.push([nodes[k].id, nodes[k + 1].id, (k % 2 ? 1 : -1) * 34, nodes[k + 1].locked]);
-  // Hintergrund: eine Landschaftszone pro Kapitel in den Kapitelfarben
-  const bands = CH.map((c, k) => {
-    const y = 100 + k * step, lm = LANDMARKS[c.id] || [c.e], nx = xs[k % xs.length];
-    const deco = lm.map((e, i) => { const x = nx > 200 ? 40 + i * 52 : 250 + i * 48; return `<text x="${x}" y="${y + 40 + (i % 2) * 34}" font-size="${i ? 22 : 30}" opacity=".9">${e}</text>`; }).join('');
-    return `<rect x="0" y="${y}" width="${W}" height="${step + 2}" fill="${c.bg[0]}"/><rect x="0" y="${y}" width="${W}" height="${step + 2}" fill="url(#mshade)"/>${deco}
-      <text class="zone" x="${nx > 200 ? 18 : W - 18}" y="${y + step - 10}" text-anchor="${nx > 200 ? 'start' : 'end'}">${esc(c.place)}</text>`;
-  }).join('');
-  const art = `<defs><linearGradient id="mshade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient></defs>
-    <rect width="${W}" height="${H}" fill="#2b2160"/><rect width="${W}" height="100" fill="#3a2a7a"/><text x="200" y="26" font-size="12" fill="#ffffffaa" text-anchor="middle">${esc(SUBJ.tower)}</text>${bands}`;
+// Bereichs-Übersicht (z. B. Englisch: Vokabeln, Grammatik, Lesen) als kleine Karte der Region
+const AREA_POS = { gate: { x: 200, y: 64 }, vok: { x: 96, y: 262 }, gram: { x: 304, y: 262 }, read: { x: 200, y: 448 } };
+function areaArt() {
+  const cactus = [[40, 140], [352, 150], [150, 360], [262, 372], [40, 420], [366, 430], [120, 520], [300, 520], [210, 170]];
+  return `<defs><linearGradient id="sandG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6dc9c"/><stop offset="1" stop-color="#e7b862"/></linearGradient></defs>
+    <rect width="400" height="560" fill="url(#sandG)"/>
+    ${[[60, 110, 40], [300, 100, 46], [200, 230, 34], [80, 380, 44], [330, 360, 40], [200, 540, 60], [40, 540, 30], [370, 540, 34]].map(([x, y, w]) => G(x, y, 1, ART.dune(w))).join('')}
+    <circle cx="350" cy="40" r="18" fill="#ffd86a" opacity=".9"/>
+    <!-- Wörter-Oase -->
+    ${G(96, 300, 3.2, ART.oasis())}${G(52, 270, 1.4, ART.palm())}${G(140, 266, 1.25, ART.palm())}${G(70, 332, 1.1, ART.palm())}${G(124, 334, 1, ART.palm())}
+    <!-- Grammatik-Pyramide -->
+    ${G(304, 226, 3, ART.pyramid())}${G(250, 250, 1.2, ART.pyramid())}${G(356, 250, 1.1, ART.pyramid())}
+    <!-- Lesezelt -->
+    ${G(200, 420, 3, ART.tent('#b84f6f', '#7a2f4f'))}${G(140, 470, 1.4, ART.tent('#3d7ac8', '#2c5aa0'))}${G(262, 470, 1.4, ART.tent('#e0a030', '#b07a1a'))}
+    ${cactus.map(([x, y], i) => G(x, y, .9 + (i % 3) * .2, i % 4 === 3 ? ART.rock('#c9a066') : ART.cactus())).join('')}
+    <text x="96" y="372" class="arealab">Wörter-Oase</text><text x="304" y="128" class="arealab">Grammatik-Pyramide</text><text x="200" y="540" class="arealab">Lesezelt</text>
+    <text x="330" y="470" font-size="22">🐪</text><text x="40" y="200" font-size="18">🦂</text><text x="250" y="140" font-size="18">🦅</text>`;
+}
+function areaOverview(m) {
+  const areas = SUBJ.areas, inA = a => CH.filter(c => c.area === a);
+  const nodes = [{ id: 'gate', ...AREA_POS.gate, e: '🗺️', label: 'Zur Weltkarte', r: 18 }, ...areas.map(a => { const l = inA(a.id), b = l.filter(c => chs(c.id).boss).length;
+    return { id: a.id, ...AREA_POS[a.id], e: a.e, label: a.n, r: 26, done: l.length && b === l.length, badge: b ? `◆${b}` : '' }; })];
+  const edges = [['gate', 'vok', -20], ['gate', 'gram', 20], ['vok', 'read', -20], ['gram', 'read', 20], ['vok', 'gram', 18]];
   const sp = splinters();
   m.innerHTML = `<div class="wrap regionwrap">
     <div class="subjbar"><button class="x" data-act="tab" data-v="home" aria-label="Zur Weltkarte">◀</button><div><small>${esc(SUBJ.tower)}</small><b>${SUBJ.e} ${esc(SUBJ.n)}: ${esc(SUBJ.topic)}</b></div><span class="gem">💎 ${DB.crystals}</span></div>
     <div class="crystal card slim"><div class="shards">${CH.map((c, k) => `<span class="shard${k < sp ? ' on' : ''}">◆</span>`).join('')}</div><p><b>${esc(SUBJ.crystal)}:</b> ${sp} von ${CH.length} Splittern</p></div>
     ${DB.mist.length ? `<button class="card row potionhint slim" data-act="tab" data-v="potion"><span class="big-e">🧪</span><div><b>Fehler-Trank brauen</b><p class="tiny">${DB.mist.length} Aufgabe${DB.mist.length > 1 ? 'n' : ''} zum Wiederholen.</p></div></button>` : ''}
+    <div class="mapframe"><div id="areas"></div></div>
+    <div class="mappanel" id="apanel"></div></div>`;
+  const key = SUBJ.id + ':areas';
+  pathMap($('#areas'), { id: 'a', vb: [400, 560], art: areaArt(), nodes, edges, pos: (DB.rpos && DB.rpos[key]) || 'gate', canGo: () => true,
+    onArrive: id => { DB.rpos = DB.rpos || {}; DB.rpos[key] = id; save(); },
+    onSelect: (n, again) => {
+      const panel = $('#apanel'); if (!panel) return;
+      if (n.id === 'gate') { panel.innerHTML = `<div class="ptitle">🗺️ Weg zur Weltkarte</div><p>Tippe auf einen Ort in der Wüste, dann läuft ${esc(nameOf())} dorthin.</p><div class="prow"><button class="btn ghost" data-act="tab" data-v="home">Zur Weltkarte</button></div>`; if (again) view('home'); return; }
+      const a = areas.find(x => x.id === n.id), l = inA(a.id), b = l.filter(c => chs(c.id).boss).length, units = [...new Set(l.map(c => c.unit))].length;
+      panel.innerHTML = `<div class="ptitle">${a.e} ${esc(a.place)} · ${esc(a.n)}</div><p>${esc(a.d)}</p>
+        <p class="tiny">${l.length} Kapitel · ${b} Wächter besiegt${a.soon && a.soon.length ? ` · bald: ${esc(a.soon.join(', '))}` : ''}</p>
+        <div class="prow"><button class="btn" data-act="go" data-v="map" data-arg="${a.id}">${esc(a.n)} betreten ▶</button></div>`;
+      void units;
+      if (again) view('map', a.id);
+    }
+  });
+}
+
+VIEWS.map = (m, area) => {
+  if (!DB.name) return view('intro');
+  if (!DB.seen[SUBJ.id]) return view('story', 'prolog');
+  if (SUBJ.areas && !SUBJ.areas.some(a => a.id === area)) return areaOverview(m);
+  const A = SUBJ.areas ? SUBJ.areas.find(a => a.id === area) : null;
+  const list = A ? CH.filter(c => c.area === A.id) : CH, soon = A && A.soon ? A.soon : [];
+  const n = list.length + soon.length, W = 400, step = 118, H = 120 + n * step;
+  const xs = [200, 300, 110, 290, 120, 280, 110, 210];
+  const nodes = [{ id: 'gate', x: 200, y: 52, e: A ? '🏜️' : '🗺️', label: A ? 'Zur Wüste' : 'Zur Weltkarte', r: 18 }];
+  list.forEach((c, k) => {
+    const st = chs(c.id), open = unlocked(CH.indexOf(c));
+    nodes.push({ id: c.id, x: xs[k % xs.length], y: 120 + k * step + 40, e: c.e, label: c.n, locked: !open, done: st.boss, badge: st.best ? '★'.repeat(st.best) : '', r: c.final ? 26 : 22 });
+  });
+  soon.forEach((s, j) => { const k = list.length + j; nodes.push({ id: 'soon' + j, x: xs[k % xs.length], y: 120 + k * step + 40, e: '🌫️', label: `${s} · bald`, locked: true, soon: true, cls: 'soon' }); });
+  const edges = []; for (let k = 0; k < nodes.length - 1; k++) edges.push([nodes[k].id, nodes[k + 1].id, (k % 2 ? 1 : -1) * 34, nodes[k + 1].locked]);
+  // Hintergrund: eine Landschaftszone pro Kapitel in den Kapitelfarben, Unit-Wechsel als Schild
+  let lastUnit = null;
+  const bands = [...list, ...soon.map(s => ({ soon: s }))].map((c, k) => {
+    const y = 100 + k * step, nx = xs[k % xs.length], lm = c.soon ? ['🌫️', '🌫️'] : LANDMARKS[c.id] || c.lm || [c.e];
+    const deco = lm.map((e, i) => { const x = nx > 200 ? 40 + i * 52 : 250 + i * 48; return `<text x="${x}" y="${y + 40 + (i % 2) * 34}" font-size="${i ? 22 : 30}" opacity="${c.soon ? .5 : .9}">${e}</text>`; }).join('');
+    const unitSign = A && !c.soon && c.unit !== lastUnit ? `<g class="unitsign" transform="translate(${nx > 200 ? 70 : 330} ${y + 10})"><rect x="-44" y="0" width="88" height="22" rx="6"/><text y="15" text-anchor="middle">${c.unit === 1.5 ? 'Pick-up B' : 'Unit ' + c.unit}</text></g>` : '';
+    if (!c.soon) lastUnit = c.unit;
+    const bg = c.soon ? '#6b6478' : c.bg[0];
+    return `<rect x="0" y="${y}" width="${W}" height="${step + 2}" fill="${bg}"/><rect x="0" y="${y}" width="${W}" height="${step + 2}" fill="url(#mshade)"/>${deco}${unitSign}
+      <text class="zone" x="${nx > 200 ? 18 : W - 18}" y="${y + step - 10}" text-anchor="${nx > 200 ? 'start' : 'end'}">${esc(c.soon ? c.soon + ' · kommt bald' : c.place)}</text>`;
+  }).join('');
+  const art = `<defs><linearGradient id="mshade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient></defs>
+    <rect width="${W}" height="${H}" fill="#2b2160"/><rect width="${W}" height="100" fill="${A ? '#8a5a2b' : '#3a2a7a'}"/><text x="200" y="26" font-size="12" fill="#ffffffaa" text-anchor="middle">${esc(A ? A.place : SUBJ.tower)}</text>${bands}`;
+  const done = list.filter(c => chs(c.id).boss).length;
+  m.innerHTML = `<div class="wrap regionwrap">
+    <div class="subjbar"><button class="x" data-act="${A ? 'go' : 'tab'}" data-v="${A ? 'map' : 'home'}" aria-label="Zurück">◀</button><div><small>${esc(A ? SUBJ.tower + ' · ' + A.place : SUBJ.tower)}</small><b>${A ? `${A.e} ${esc(SUBJ.n)}: ${esc(A.n)}` : `${SUBJ.e} ${esc(SUBJ.n)}: ${esc(SUBJ.topic)}`}</b></div><span class="gem">💎 ${DB.crystals}</span></div>
+    <div class="crystal card slim"><div class="shards">${list.map(c => `<span class="shard${chs(c.id).boss ? ' on' : ''}">◆</span>`).join('')}</div><p><b>${esc(SUBJ.crystal)}:</b> ${done} von ${list.length} Splittern${A ? ' in diesem Bereich' : ''}</p></div>
+    ${DB.mist.length ? `<button class="card row potionhint slim" data-act="tab" data-v="potion"><span class="big-e">🧪</span><div><b>Fehler-Trank brauen</b><p class="tiny">${DB.mist.length} Aufgabe${DB.mist.length > 1 ? 'n' : ''} zum Wiederholen.</p></div></button>` : ''}
     <div class="mapframe tall"><div id="region"></div></div>
   </div><div class="mappanel floating" id="rpanel"></div>`;
   const main = $('#main'), frame = $('#region');
-  const firstOpen = CH.map((c, k) => unlocked(k) && !chs(c.id).boss ? c.id : null).find(Boolean) || CH[CH.length - 1].id;
-  const start = DB.rpos && DB.rpos[SUBJ.id] && nodes.some(x => x.id === DB.rpos[SUBJ.id]) ? DB.rpos[SUBJ.id] : 'gate';
+  const firstOpen = list.map(c => unlocked(CH.indexOf(c)) && !chs(c.id).boss ? c.id : null).find(Boolean) || list[list.length - 1].id;
+  const key = A ? `${SUBJ.id}:${A.id}` : SUBJ.id;
+  const start = DB.rpos && DB.rpos[key] && nodes.some(x => x.id === DB.rpos[key]) ? DB.rpos[key] : 'gate';
   pathMap(frame, { id: 'r', vb: [W, H], art, nodes, edges, pos: start, canGo: nd => !nd.locked,
     follow: f => { const r = frame.getBoundingClientRect(), top = main.scrollTop + r.top - main.getBoundingClientRect().top; main.scrollTop = top + f * r.height - main.clientHeight * .45; },
-    onBlocked: () => toast('🔒 Besiege zuerst den Wächter im Kapitel davor.'),
-    onArrive: id => { DB.rpos = DB.rpos || {}; DB.rpos[SUBJ.id] = id; save(); },
-    onSelect: (nd, again, initial) => {
+    onBlocked: nd => toast(nd.soon ? '🌫️ Diese Unit kommt bald. Sobald die Vokabeln da sind, geht es hier weiter!' : '🔒 Besiege zuerst den Wächter im Kapitel davor.'),
+    onArrive: id => { DB.rpos = DB.rpos || {}; DB.rpos[key] = id; save(); },
+    onSelect: (nd, again) => {
       const panel = $('#rpanel'); if (!panel) return;
-      if (nd.id === 'gate') { panel.innerHTML = `<div class="ptitle">🗺️ Weg zur Weltkarte</div><div class="prow"><button class="btn ghost" data-act="walkto" data-v="${firstOpen}">Nächstes Abenteuer ▶</button><button class="btn" data-act="tab" data-v="home">Weltkarte</button></div>`; if (again) view('home'); return; }
-      const k = CH.findIndex(c => c.id === nd.id), c = CH[k], st = chs(c.id);
-      panel.innerHTML = `<div class="ptitle">${c.e} Kapitel ${k + 1}: ${esc(c.n)}</div><p class="tiny">${esc(c.place)} · ${esc(c.law)} · <span class="stars">${'★'.repeat(st.best)}${'☆'.repeat(3 - st.best)}</span>${st.boss ? ' · ◆ Splitter' : ''}</p>
+      if (nd.id === 'gate') {
+        panel.innerHTML = `<div class="ptitle">${A ? '🏜️ Zurück in die Wüste' : '🗺️ Weg zur Weltkarte'}</div><div class="prow"><button class="btn ghost" data-act="walkto" data-v="${firstOpen}">Nächstes Abenteuer ▶</button><button class="btn" data-act="${A ? 'go' : 'tab'}" data-v="${A ? 'map' : 'home'}">${A ? 'Wüste' : 'Weltkarte'}</button></div>`;
+        if (again) { if (A) view('map'); else view('home'); } return;
+      }
+      const c = CH.find(x => x.id === nd.id), k = CH.indexOf(c), st = chs(c.id);
+      panel.innerHTML = `<div class="ptitle">${c.e} ${c.kap ? esc(c.n) : `Kapitel ${k + 1}: ${esc(c.n)}`}</div><p class="tiny">${esc(c.kap || c.place)} · ${esc(c.law)} · <span class="stars">${'★'.repeat(st.best)}${'☆'.repeat(3 - st.best)}</span>${st.boss ? ' · ◆ Splitter' : ''}</p>
         <div class="prow"><button class="btn" data-act="chapter" data-v="${c.id}">Abenteuer starten ▶</button></div>`;
       if (again) view('chapter', c.id);
     }
   });
-  window._regionMap = null;
   // beim Öffnen zum Zauberlehrling scrollen
   requestAnimationFrame(() => { const w = frame.querySelector('.walker'); if (w) { const r = w.getBoundingClientRect(); main.scrollTop += r.top - main.clientHeight * .5; } });
 };
