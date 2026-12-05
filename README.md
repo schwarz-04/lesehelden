@@ -30,6 +30,16 @@ Lern- und Lesetraining als Web-App (PWA) für Kinder der 5. Klasse (Gymnasium) m
 - Sprachausgabe liest ganze Sätze nacheinander (stabiler auf dem iPhone), wählt automatisch die beste deutsche und englische Stimme (beide in den Leseeinstellungen wählbar) und spricht Zeichen wie „×“, „km“ oder „−5 °C“ richtig aus
 - Für Eltern abschaltbar: „Lob und Tipps vorlesen“ und „Aufgaben automatisch vorlesen“
 
+**🧙 Zauberlehrling** (Unterordner `zauberlehrling/`, im Bereich „Lernen → Mathe“ verlinkt)
+- Eigenes Lernabenteuer zu den Rechengesetzen: Der Zahlenkristall im Zauberturm ist zersprungen, und der Zauberlehrling sammelt in 8 Kapiteln die Splitter wieder ein
+- Kapitel: Tauschzauber (Kommutativgesetz), Klammerzauber (Assoziativgesetz), Zahlenfreunde (glatte Zahlen finden), Zauberkessel (geschickt umstellen), wanderndes Minus (Plus- und Minusglieder), Vorzeichen (ganze Zahlen, Differenz als Summe), Malzauber (Gesetze der Multiplikation), Meisterprüfung
+- Jedes Kapitel: 📜 Lernen (Geschichte, Erklärkarten, „Ausrechnen und vergleichen“, Beispiel Schritt für Schritt), ✨ Üben (8 Aufgaben, 3 Stufen, passt sich an), ⚔️ Prüfung gegen einen Wächter (ab ★★ beim Üben)
+- **Zauberkessel:** Das Kind tippt zwei Zahlen an, die gut zusammenpassen. Die App schreibt den Rechenweg wie im Heft mit (Tauschen = Kommutativgesetz, Klammer = Assoziativgesetz) und lässt die Klammer ausrechnen. Ungeschickte Paare werden erklärt („… ist keine glatte Zahl“)
+- Rückmeldung mit Erklärung bei jedem Fehler, typische Fehler werden erkannt (Vorzeichen vergessen, Ziffern statt Zahlen getauscht, Minus nicht mitgenommen, Übertrag)
+- Belohnungen: Zauberkristalle, Ränge, Zauberkraft-Serien, Garderobe mit Hüten, Umhängen, Stäben und Tieren, Zauberbuch mit allen Merksätzen, Urkunde am Ende
+- 🧪 Fehler-Trank: Aufgaben mit Fehlern kommen wieder, bis sie zweimal auf Anhieb klappen
+- Vorlesen per 🔊 überall, Elternbereich mit Fortschritt pro Kapitel. Eigener Speicher und eigene Offline-Funktion
+
 **Verstehen und Flüssigkeit**
 - Quizfragen nach jedem Text, Antworten können vorgelesen werden, „Im Text nachsehen“ ist erlaubt
 - Messung des Lesetempos (Wörter pro Minute) auf selbst gelesenen Seiten; wiederholtes Lesen wird extra belohnt, wenn das Kind schneller wird
@@ -66,5 +76,6 @@ Alle Daten bleiben lokal im Browser (localStorage). Es gibt kein Konto und keine
 - `silben.js`: regelbasierte deutsche Silbentrennung
 - `content.js`: Texte, Fragen und Spielmaterial. Neue Texte hier im gleichen Format ergänzen
 - `sw.js`, `manifest.webmanifest`, `icon-*.png`: Offline-Funktion und App-Symbol
+- `zauberlehrling/`: das Rechengesetze-Abenteuer (`story.js`: Geschichte, Erklärungen und Aufgaben-Generatoren, `app.js`: App, eigene `sw.js` und Icons)
 
-Nach Änderungen an Dateien die Versionsnummer `?v=` in `index.html` und `sw.js` sowie den Cache-Namen in `sw.js` erhöhen, damit installierte Apps die neue Version laden.
+Nach Änderungen an Dateien die Versionsnummer `?v=` in `index.html` und `sw.js` sowie den Cache-Namen in `sw.js` erhöhen, damit installierte Apps die neue Version laden. Für den Zauberlehrling gilt dasselbe in `zauberlehrling/`.

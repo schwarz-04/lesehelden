@@ -523,7 +523,8 @@ VIEWS.library = (m, f) => {
       <div class="stack" style="margin-top:6px">${list.length ? list.map(textCard).join('') : '<p class="muted center">Hier sind noch keine Texte. Eltern und Lehrkräfte können im Bereich „Ich“ eigene Texte hinzufügen.</p>'}</div>`;
   } else {
     const tps = TOPICS.filter(t => t.s === sub), texts = allTexts().filter(t => t.subject === sub);
-    body = `<h2 style="margin-top:6px">Übungen</h2><div class="grid2 wide3">${tps.map(t => { const st = (p.topics || {})[t.id]; const pct = st && st.total ? Math.round(st.right / st.total * 100) : null;
+    const zauber = sub === 'mathe' ? `<a class="card row" href="zauberlehrling/" style="width:100%;text-align:left;margin:14px 0 4px;text-decoration:none;color:inherit;background:linear-gradient(135deg,#ece6ff,#fff)"><span style="font-size:34px">🧙</span><div style="flex:1"><h3>Zauberlehrling</h3><div class="muted small">Abenteuer: Kommutativ- und Assoziativgesetz, Klammern setzen, geschickt rechnen</div></div><span style="font-size:22px">▶</span></a>` : '';
+    body = `${zauber}<h2 style="margin-top:6px">Übungen</h2><div class="grid2 wide3">${tps.map(t => { const st = (p.topics || {})[t.id]; const pct = st && st.total ? Math.round(st.right / st.total * 100) : null;
       return `<button class="card gcard topic" data-act="topic" data-id="${t.id}"><span class="e">${t.e}</span><h3>${esc(t.n)}</h3><p>${esc(t.d)}</p><span class="row" style="gap:6px;margin-top:auto;flex-wrap:wrap"><span class="tag">${lvlName(st ? st.lvl : 1)}</span>${pct !== null ? `<span class="tag ${pct >= 80 ? 'l1' : pct >= 50 ? 'l2' : 'l3'}">${pct} % richtig</span>` : ''}</span></button>`; }).join('')}</div>
       ${texts.length ? `<h2>Lesetexte</h2><div class="stack">${texts.map(textCard).join('')}</div>` : ''}`;
   }
